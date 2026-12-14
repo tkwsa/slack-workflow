@@ -27,6 +27,8 @@ export type UiDeps = {
   run: Runner;
   jobs: () => ScheduledJob[];
   slackConnected: boolean;
+  /** 受け付ける Host（`127.0.0.1:3000` など） */
+  allowedHosts: string[];
 };
 
 const NEW_WORKFLOW_SOURCE = `id: my-workflow
@@ -71,7 +73,15 @@ const parsePayload = (payload: string): { ok: true; value: JsonObject | null } |
 export const createUiApp = (deps: UiDeps): Hono => {
   const { store, history, slackConnected } = deps;
   const app = new Hono();
-  // 認証なしのローカル画面なので、他サイトからのフォーム送信で定義を書き換えられないようにする
+  // 認証なしのローカル画面なので、他サイトから定義を書き換えられないようにする。
+  // DNS リバインディング（攻撃者のドメインを 127.0.0.1 に向ける）では Origin も同一になり
+  // CSRF の判定をすり抜けるので、先に Host を許可リストで確かめる
+  app.use(async (c, next) => {
+    if (!deps.allowedHosts.includes(new URL(c.req.url).host)) {
+      return c.text("Forbidden host", 403);
+    }
+    await next();
+  });
   app.use(csrf());
 
   const renderEditor = (

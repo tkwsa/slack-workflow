@@ -32,4 +32,19 @@ describe("render", () => {
   it("無い値は空文字になる", () => {
     assert.equal(render("x{{ nothing }}y", context), "xy");
   });
+
+  it("url フィルタは URL 用にエスケープする", () => {
+    const input = { trigger: { text: "a&admin=1#x y" } };
+    assert.equal(render("q={{ trigger.text | url }}", input), "q=a%26admin%3D1%23x%20y");
+  });
+
+  it("json フィルタは JSON の値として埋める", () => {
+    const input = { trigger: { text: 'say "hi"' } };
+    assert.equal(render('{"q":{{ trigger.text | json }}}', input), '{"q":"say \\"hi\\""}');
+    assert.equal(render("{{ nothing | json }}", input), "null");
+  });
+
+  it("不明なフィルタはエラー", () => {
+    assert.throws(() => render("{{ trigger.user | upper }}", context), /不明なフィルタ/);
+  });
 });

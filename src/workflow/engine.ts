@@ -26,6 +26,8 @@ export type EngineDeps = {
   slack: SlackPoster | null;
   fetch: typeof fetch;
   httpTimeoutMs?: number;
+  /** テンプレートから `{{ env.NAME }}` で引ける値。実行結果には伏せ字で残す */
+  env?: Record<string, string>;
 };
 
 export type StepResult = {
@@ -79,10 +81,24 @@ const readBody = async (response: Response): Promise<JsonValue> => {
   }
 };
 
+const SECRET_MASK = "***";
+
+/** 秘密の値を実行結果（画面に出る）に残さない */
+const redactor = (env: Record<string, string>) => {
+  const secrets = Object.values(env).filter((value) => value.length >= 4);
+  return (text: string): string =>
+    secrets.reduce((masked, secret) => masked.replaceAll(secret, SECRET_MASK), text);
+};
+
 const stringOrUndefined = (value: JsonValue | undefined): string | undefined =>
   typeof value === "string" && value !== "" ? value : undefined;
 
-const runStep = async (step: Step, context: JsonObject, deps: EngineDeps): Promise<StepOutcome> => {
+const runStep = async (
+  step: Step,
+  context: JsonObject,
+  deps: EngineDeps,
+  redact: (text: string) => string,
+): Promise<StepOutcome> => {
   switch (step.type) {
     case "template": {
       const text = render(step.text, context);
@@ -95,8 +111,10 @@ const runStep = async (step: Step, context: JsonObject, deps: EngineDeps): Promi
         headers[key] = render(value, context);
       }
       const body = step.body === undefined ? undefined : render(step.body, context);
-      const input: JsonObject = { method: step.method, url, headers };
-      if (body !== undefined) input.body = body;
+      const maskedHeaders: JsonObject = {};
+      for (const [key, value] of Object.entries(headers)) maskedHeaders[key] = redact(value);
+      const input: JsonObject = { method: step.method, url: redact(url), headers: maskedHeaders };
+      if (body !== undefined) input.body = redact(body);
 
       const response = await deps.fetch(url, {
         method: step.method,
@@ -121,7 +139,7 @@ const runStep = async (step: Step, context: JsonObject, deps: EngineDeps): Promi
           : render(step.channel, context);
       const text = render(step.text, context);
       const threadTs = step.thread ? stringOrUndefined(lookup(context, "trigger.ts")) : undefined;
-      const input: JsonObject = { channel: channel ?? null, text };
+      const input: JsonObject = { channel: channel ?? null, text: redact(text) };
       if (threadTs !== undefined) input.threadTs = threadTs;
 
       if (channel === undefined || channel === "") {
@@ -148,7 +166,9 @@ export const runWorkflow = async (
 ): Promise<RunResult> => {
   const startedAt = new Date();
   const stepOutputs: JsonObject = {};
-  const context: JsonObject = { trigger, steps: stepOutputs };
+  const env = deps.env ?? {};
+  const context: JsonObject = { trigger, steps: stepOutputs, env };
+  const redact = redactor(env);
   const results: StepResult[] = [];
   let error: RunResult["error"];
 
@@ -159,7 +179,7 @@ export const runWorkflow = async (
     }
     const begin = performance.now();
     try {
-      const { input, output } = await runStep(step, context, deps);
+      const { input, output } = await runStep(step, context, deps, redact);
       stepOutputs[step.id] = output;
       results.push({
         id: step.id,

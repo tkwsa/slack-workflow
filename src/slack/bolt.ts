@@ -7,12 +7,16 @@ import { matchCommand, matchMention, matchMessage, stripMention } from "./match.
 
 type SlackConfig = { botToken: string; appToken: string };
 
-/** Socket Mode で動かす。公開 URL なしで手元から Slack につながる */
+/**
+ * Socket Mode で動かす。公開 URL なしで手元から Slack につながる。
+ * トークンの検証は init() まで遅らせる（コンストラクタで検証すると、失敗が捕まえられずにプロセスが落ちる）
+ */
 export const createBoltApp = (config: SlackConfig): { app: App; poster: SlackPoster } => {
   const app = new App({
     token: config.botToken,
     appToken: config.appToken,
     socketMode: true,
+    deferInitialization: true,
     logLevel: LogLevel.INFO,
   });
   const poster: SlackPoster = {

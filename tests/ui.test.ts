@@ -47,6 +47,7 @@ describe("UI", () => {
       run: createRunner(deps, history),
       jobs: () => [],
       slackConnected: false,
+      allowedHosts: ["localhost"],
     });
   });
 
@@ -123,6 +124,21 @@ describe("UI", () => {
       "https://evil.example",
     );
     assert.equal(response.status, 403);
+  });
+
+  it("許可していない Host は拒否する（DNS リバインディング対策）", async () => {
+    const response = await app.request("http://evil.example/");
+    assert.equal(response.status, 403);
+    const write = await app.request("http://evil.example/workflows/hello", {
+      method: "POST",
+      headers: {
+        "content-type": "application/x-www-form-urlencoded",
+        origin: "http://evil.example",
+      },
+      body: new URLSearchParams({ source: hello, payload: "" }).toString(),
+    });
+    assert.equal(write.status, 403);
+    assert.equal(await readFile(join(dir, "hello.yaml"), "utf8"), hello);
   });
 
   it("実行結果のページを出す", async () => {

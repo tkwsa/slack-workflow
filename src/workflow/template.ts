@@ -1,6 +1,6 @@
 import type { JsonObject, JsonValue } from "./schema.ts";
 
-const PLACEHOLDER = /\{\{\s*([\w.-]+)\s*\}\}/g;
+const PLACEHOLDER = /\{\{\s*([\w.-]+)\s*(?:\|\s*(\w+)\s*)?\}\}/g;
 
 export const isObject = (value: JsonValue | undefined): value is JsonObject =>
   typeof value === "object" && value !== null && !Array.isArray(value);
@@ -26,6 +26,22 @@ const stringify = (value: JsonValue | undefined): string => {
   return typeof value === "object" ? JSON.stringify(value) : String(value);
 };
 
-/** `{{ path }}` を context の値で置き換える。値が文字列以外なら JSON にする */
+const FILTERS: Record<string, (value: JsonValue | undefined) => string> = {
+  /** URL のクエリやパスに埋め込む */
+  url: (value) => encodeURIComponent(stringify(value)),
+  /** JSON の値として埋め込む（文字列なら引用符付き） */
+  json: (value) => JSON.stringify(value ?? null),
+};
+
+/**
+ * `{{ path }}` を context の値で置き換える。値が文字列以外なら JSON にする。
+ * `{{ path | url }}` `{{ path | json }}` で埋め込み先に合わせてエスケープする。
+ */
 export const render = (template: string, context: JsonObject): string =>
-  template.replace(PLACEHOLDER, (_match, path: string) => stringify(lookup(context, path)));
+  template.replace(PLACEHOLDER, (_match, path: string, filter: string | undefined) => {
+    const value = lookup(context, path);
+    if (filter === undefined) return stringify(value);
+    const apply = FILTERS[filter];
+    if (apply === undefined) throw new Error(`不明なフィルタ「${filter}」（url / json が使える）`);
+    return apply(value);
+  });

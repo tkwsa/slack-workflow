@@ -51,6 +51,11 @@ describe("parseWorkflow", () => {
     );
     assert.ok(!badCron.ok);
     assert.ok(badCron.errors.some((error) => error.startsWith("trigger.cron")));
+
+    const badZone = parseWorkflow(
+      "id: a\nname: a\ntrigger:\n  type: schedule\n  cron: '0 9 * * *'\n  timezone: Asia/Tokio\n  channel: C1\nsteps:\n  - id: s\n    type: template\n    text: x\n",
+    );
+    assert.ok(!badZone.ok);
   });
 
   it("ファイル名に使えない id を弾く", () => {

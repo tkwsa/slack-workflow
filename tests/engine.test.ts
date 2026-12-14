@@ -92,6 +92,30 @@ steps:
     assert.deepEqual(deps.posted, [{ channel: "C1", text: "hey", threadTs: "1.0" }]);
   });
 
+  it("env の値を使えて、実行結果には伏せ字で残す", async () => {
+    const withSecret = load(`id: secret
+name: secret
+trigger:
+  type: command
+  command: /secret
+steps:
+  - id: call
+    type: http
+    url: "https://example.com/?token={{ env.WF_TOKEN }}"
+    headers:
+      authorization: "Bearer {{ env.WF_TOKEN }}"
+`);
+    const deps = { ...fakeDeps(), env: { WF_TOKEN: "s3cr3t-value" } };
+    const run = await runWorkflow(withSecret, trigger, { mode: "test", source: "ui" }, deps);
+
+    assert.equal(deps.requests[0]?.url, "https://example.com/?token=s3cr3t-value");
+    assert.deepEqual(run.steps[0]?.input, {
+      method: "GET",
+      url: "https://example.com/?token=***",
+      headers: { authorization: "Bearer ***" },
+    });
+  });
+
   it("投稿先が決まらなければ失敗する", async () => {
     const run = await runWorkflow(
       workflow,

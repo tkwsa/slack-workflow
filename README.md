@@ -65,7 +65,11 @@ steps:
 | `http`       | `url` `method`（既定 GET） `headers` `body`                                                | `{ status, ok, body }`。JSON なら body はオブジェクト。4xx/5xx は失敗 |
 | `slack.post` | `text` `channel`（既定はトリガーのチャンネル） `thread`（true でトリガーのスレッドに返信） | `{ channel, ts }`                                                     |
 
-文字列の中の `{{ path }}` は、`trigger.*` と `steps.<ステップ id>.*` の値で置き換わる。
+文字列の中の `{{ path }}` は、`trigger.*` `steps.<ステップ id>.*` `env.*` の値で置き換わる。
+
+- Slack の入力を URL や JSON に埋め込むときは、フィルタでエスケープする。`{{ trigger.text | url }}` は URL 用、`{{ trigger.text | json }}` は JSON の値（引用符付き）になる。そのまま埋め込むと、入力でクエリや JSON を書き換えられる
+- API トークンなどは YAML に書かず、`WF_` で始まる環境変数に置いて `{{ env.WF_API_TOKEN }}` で引く。`WF_` 以外（Slack のトークンなど）は引けない。値は実行結果の画面では `***` になる
+- 編集・削除やスレッドからのチャンネル同時投稿など、subtype 付きのメッセージでは起動しない
 
 ## 画面
 

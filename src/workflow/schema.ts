@@ -21,6 +21,8 @@ const isValidRegExp = (pattern: string): boolean => {
 
 const isValidCron = (expression: string, timezone: string | undefined): boolean => {
   try {
+    // croner は不正なタイムゾーンを登録時には弾かないので、先に確かめる
+    if (timezone !== undefined) new Intl.DateTimeFormat("en-US", { timeZone: timezone });
     new Cron(expression, { paused: true, timezone }).stop();
     return true;
   } catch {
