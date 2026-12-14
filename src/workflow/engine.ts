@@ -83,22 +83,40 @@ const readBody = async (response: Response): Promise<JsonValue> => {
 
 const SECRET_MASK = "***";
 
-/** 秘密の値を実行結果（画面に出る）に残さない */
-const redactor = (env: Record<string, string>) => {
-  const secrets = Object.values(env).filter((value) => value.length >= 4);
-  return (text: string): string =>
+/** 形を変えずに文字列だけ置き換えるので、型はそのまま返す */
+type Redact = <T extends JsonValue>(value: T) => T;
+
+/**
+ * env の値を、実行結果（画面とログに出る）で伏せ字にする。
+ * url / json フィルタでエスケープされた形も伏せる。短い値は誤爆が多いので対象にしない。
+ */
+const redactor = (env: Record<string, string>): Redact => {
+  const secrets = [
+    ...new Set(
+      Object.values(env)
+        .filter((value) => value.length >= 4)
+        .flatMap((value) => [value, encodeURIComponent(value), JSON.stringify(value).slice(1, -1)]),
+    ),
+  ].sort((a, b) => b.length - a.length); // 包含関係があっても一部が残らないよう、長い順
+  const redactText = (text: string): string =>
     secrets.reduce((masked, secret) => masked.replaceAll(secret, SECRET_MASK), text);
+  const redactValue = (value: JsonValue): JsonValue => {
+    if (typeof value === "string") return redactText(value);
+    if (Array.isArray(value)) return value.map(redactValue);
+    if (value !== null && typeof value === "object") {
+      return Object.fromEntries(
+        Object.entries(value).map(([key, item]) => [key, redactValue(item)]),
+      );
+    }
+    return value;
+  };
+  return <T extends JsonValue>(value: T): T => redactValue(value) as T;
 };
 
 const stringOrUndefined = (value: JsonValue | undefined): string | undefined =>
   typeof value === "string" && value !== "" ? value : undefined;
 
-const runStep = async (
-  step: Step,
-  context: JsonObject,
-  deps: EngineDeps,
-  redact: (text: string) => string,
-): Promise<StepOutcome> => {
+const runStep = async (step: Step, context: JsonObject, deps: EngineDeps): Promise<StepOutcome> => {
   switch (step.type) {
     case "template": {
       const text = render(step.text, context);
@@ -111,10 +129,8 @@ const runStep = async (
         headers[key] = render(value, context);
       }
       const body = step.body === undefined ? undefined : render(step.body, context);
-      const maskedHeaders: JsonObject = {};
-      for (const [key, value] of Object.entries(headers)) maskedHeaders[key] = redact(value);
-      const input: JsonObject = { method: step.method, url: redact(url), headers: maskedHeaders };
-      if (body !== undefined) input.body = redact(body);
+      const input: JsonObject = { method: step.method, url, headers };
+      if (body !== undefined) input.body = body;
 
       const response = await deps.fetch(url, {
         method: step.method,
@@ -139,7 +155,7 @@ const runStep = async (
           : render(step.channel, context);
       const text = render(step.text, context);
       const threadTs = step.thread ? stringOrUndefined(lookup(context, "trigger.ts")) : undefined;
-      const input: JsonObject = { channel: channel ?? null, text: redact(text) };
+      const input: JsonObject = { channel: channel ?? null, text };
       if (threadTs !== undefined) input.threadTs = threadTs;
 
       if (channel === undefined || channel === "") {
@@ -179,18 +195,19 @@ export const runWorkflow = async (
     }
     const begin = performance.now();
     try {
-      const { input, output } = await runStep(step, context, deps, redact);
+      const { input, output } = await runStep(step, context, deps);
+      // 後続のステップには生の値を渡し、結果に残すものだけ伏せ字にする
       stepOutputs[step.id] = output;
       results.push({
         id: step.id,
         type: step.type,
         status: "succeeded",
-        input,
-        output,
+        input: redact(input),
+        output: redact(output),
         durationMs: Math.round(performance.now() - begin),
       });
     } catch (caught) {
-      error = { stepId: step.id, message: (caught as Error).message };
+      error = { stepId: step.id, message: redact((caught as Error).message) };
       const result: StepResult = {
         id: step.id,
         type: step.type,
@@ -199,8 +216,8 @@ export const runWorkflow = async (
         durationMs: Math.round(performance.now() - begin),
       };
       if (caught instanceof StepError) {
-        result.input = caught.input;
-        if (caught.output !== undefined) result.output = caught.output;
+        result.input = redact(caught.input);
+        if (caught.output !== undefined) result.output = redact(caught.output);
       }
       results.push(result);
     }

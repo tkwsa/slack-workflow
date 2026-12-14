@@ -46,8 +46,8 @@ describe("UI", () => {
       history,
       run: createRunner(deps, history),
       jobs: () => [],
-      slackConnected: false,
-      allowedHosts: ["localhost"],
+      slackConnected: () => false,
+      allowedHosts: ["localhost:80"],
     });
   });
 

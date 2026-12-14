@@ -36,7 +36,23 @@ const scheduler = new Scheduler(run);
 scheduler.reload(await store.workflows());
 store.onChange(async () => scheduler.reload(await store.workflows()));
 
+const allowedHosts = [`127.0.0.1:${PORT}`, `localhost:${PORT}`, `[::1]:${PORT}`];
+if (!allowedHosts.includes(`${HOST}:${PORT}`)) allowedHosts.push(`${HOST}:${PORT}`);
+
+// 画面は Slack の接続を待たずに起動する（Slack に出られなくても画面とテスト実行は使える）
 let slackConnected = false;
+const ui = createUiApp({
+  store,
+  history,
+  run,
+  jobs: () => scheduler.jobs(),
+  slackConnected: () => slackConnected,
+  allowedHosts,
+});
+const server = serve({ fetch: ui.fetch, port: PORT, hostname: HOST }, (info) => {
+  console.info(`[ui] http://${HOST}:${info.port} （定義: ${WORKFLOWS_DIR}）`);
+});
+
 if (bolt === null) {
   console.warn(
     "[slack] SLACK_BOT_TOKEN / SLACK_APP_TOKEN が無いので Slack にはつながない（画面とテスト実行だけ動く）",
@@ -54,21 +70,6 @@ if (bolt === null) {
     console.error("[slack] 接続できなかった（画面とテスト実行だけ動く）:", error);
   }
 }
-
-const allowedHosts = [`127.0.0.1:${PORT}`, `localhost:${PORT}`, `[::1]:${PORT}`];
-if (!allowedHosts.includes(`${HOST}:${PORT}`)) allowedHosts.push(`${HOST}:${PORT}`);
-
-const ui = createUiApp({
-  store,
-  history,
-  run,
-  jobs: () => scheduler.jobs(),
-  slackConnected,
-  allowedHosts,
-});
-const server = serve({ fetch: ui.fetch, port: PORT, hostname: HOST }, (info) => {
-  console.info(`[ui] http://${HOST}:${info.port} （定義: ${WORKFLOWS_DIR}）`);
-});
 
 const shutdown = async (): Promise<void> => {
   scheduler.stop();

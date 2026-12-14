@@ -26,7 +26,8 @@ export type UiDeps = {
   history: RunHistory;
   run: Runner;
   jobs: () => ScheduledJob[];
-  slackConnected: boolean;
+  /** 画面を出す時点で Slack につながっているか（接続は画面の起動を待たずに進む） */
+  slackConnected: () => boolean;
   /** 受け付ける Host（`127.0.0.1:3000` など） */
   allowedHosts: string[];
 };
@@ -57,6 +58,10 @@ const readForm = async (c: Context): Promise<{ source: string; payload: string }
   return { source: source.replaceAll("\r\n", "\n"), payload: payload.replaceAll("\r\n", "\n") };
 };
 
+/** URL は既定のポート（80 / 443）を省くので、比較のために補う */
+const hostWithPort = (url: URL): string =>
+  url.port === "" ? `${url.hostname}:${url.protocol === "https:" ? 443 : 80}` : url.host;
+
 /** 空なら null（サンプル入力を使う） */
 const parsePayload = (payload: string): { ok: true; value: JsonObject | null } | { ok: false } => {
   if (payload.trim() === "") return { ok: true, value: null };
@@ -71,13 +76,14 @@ const parsePayload = (payload: string): { ok: true; value: JsonObject | null } |
 
 /** ワークフローの一覧・閲覧・編集・テスト実行の画面 */
 export const createUiApp = (deps: UiDeps): Hono => {
-  const { store, history, slackConnected } = deps;
+  const { store, history } = deps;
+  const allowedHosts = new Set(deps.allowedHosts);
   const app = new Hono();
   // 認証なしのローカル画面なので、他サイトから定義を書き換えられないようにする。
   // DNS リバインディング（攻撃者のドメインを 127.0.0.1 に向ける）では Origin も同一になり
   // CSRF の判定をすり抜けるので、先に Host を許可リストで確かめる
   app.use(async (c, next) => {
-    if (!deps.allowedHosts.includes(new URL(c.req.url).host)) {
+    if (!allowedHosts.has(hostWithPort(new URL(c.req.url)))) {
       return c.text("Forbidden host", 403);
     }
     await next();
@@ -97,7 +103,7 @@ export const createUiApp = (deps: UiDeps): Hono => {
         workflow,
         state,
         runs: id === null ? [] : history.list(id),
-        slackConnected,
+        slackConnected: deps.slackConnected(),
       }),
       status,
     );
@@ -134,7 +140,7 @@ export const createUiApp = (deps: UiDeps): Hono => {
         entries: await store.list(),
         runs: history.list(),
         jobs: deps.jobs(),
-        slackConnected,
+        slackConnected: deps.slackConnected(),
       }),
     ),
   );
@@ -158,7 +164,7 @@ export const createUiApp = (deps: UiDeps): Hono => {
 
   app.get("/workflows/:id", async (c) => {
     const entry = await store.get(c.req.param("id"));
-    if (entry === null) return c.html(notFoundPage(slackConnected), 404);
+    if (entry === null) return c.html(notFoundPage(deps.slackConnected()), 404);
     const workflow = entry.ok ? entry.workflow : null;
     return renderEditor(c, entry.id, workflow, {
       source: entry.source,
@@ -180,8 +186,8 @@ export const createUiApp = (deps: UiDeps): Hono => {
 
   app.get("/runs/:id", (c) => {
     const run = history.get(c.req.param("id"));
-    if (run === undefined) return c.html(notFoundPage(slackConnected), 404);
-    return c.html(runPage(run, slackConnected));
+    if (run === undefined) return c.html(notFoundPage(deps.slackConnected()), 404);
+    return c.html(runPage(run, deps.slackConnected()));
   });
 
   return app;

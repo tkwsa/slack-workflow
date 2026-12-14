@@ -116,6 +116,38 @@ steps:
     });
   });
 
+  it("template の出力・エスケープ後の値・エラーも伏せ字にする", async () => {
+    const chained = load(`id: chained
+name: chained
+trigger:
+  type: command
+  command: /chained
+steps:
+  - id: auth
+    type: template
+    text: "Bearer {{ env.WF_TOKEN }}"
+  - id: call
+    type: http
+    url: "https://example.com/?t={{ env.WF_TOKEN | url }}"
+    headers:
+      authorization: "{{ steps.auth.text }}"
+`);
+    const deps = {
+      ...fakeDeps(() => new Response("bad", { status: 401 })),
+      env: { WF_TOKEN: "a b&c/d" },
+    };
+    const run = await runWorkflow(chained, trigger, { mode: "test", source: "ui" }, deps);
+
+    assert.deepEqual(run.steps[0]?.output, { text: "Bearer ***" });
+    assert.deepEqual(run.steps[1]?.input, {
+      method: "GET",
+      url: "https://example.com/?t=***",
+      headers: { authorization: "Bearer ***" },
+    });
+    assert.equal(deps.requests[0]?.url, "https://example.com/?t=a%20b%26c%2Fd");
+    assert.ok(!JSON.stringify(run).includes("a b&c/d"));
+  });
+
   it("投稿先が決まらなければ失敗する", async () => {
     const run = await runWorkflow(
       workflow,
