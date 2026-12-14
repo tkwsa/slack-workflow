@@ -37,7 +37,7 @@ describe("UI", () => {
   let deps: ReturnType<typeof fakeDeps>;
 
   beforeEach(async () => {
-    dir = await mkdtemp(join(tmpdir(), "slack-workflow-ui-"));
+    dir = await mkdtemp(join(tmpdir(), "tasuki-ui-"));
     await writeFile(join(dir, "hello.yaml"), hello);
     history = new RunHistory();
     deps = fakeDeps();

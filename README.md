@@ -1,4 +1,6 @@
-# slack-workflow
+# tasuki
+
+駅伝の襷のように、ステップが前の結果を次へ渡していく Slack のワークフロー。
 
 Slack App（[Bolt for JavaScript](https://docs.slack.dev/tools/bolt-js/)）で動くワークフローを YAML で定義し、ブラウザで閲覧・編集・テスト実行できるようにした手元用の試作。
 

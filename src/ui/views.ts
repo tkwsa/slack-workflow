@@ -45,14 +45,14 @@ const layout = (title: string, body: Html, slackConnected: boolean): Html => htm
     <head>
       <meta charset="utf-8" />
       <meta name="viewport" content="width=device-width, initial-scale=1" />
-      <title>${title} - slack-workflow</title>
+      <title>${title} - tasuki</title>
       <style>
         ${STYLE}
       </style>
     </head>
     <body>
       <header>
-        <h1><a href="/">slack-workflow</a></h1>
+        <h1><a href="/">tasuki</a></h1>
         <span class="muted">Slack: ${slackConnected ? "接続中" : "未接続（画面とテスト実行のみ）"}</span>
       </header>
       ${body}

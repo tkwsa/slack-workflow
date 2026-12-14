@@ -1,9 +1,9 @@
 # Slack App の作成画面（From an app manifest）に貼り付ける
 display_information:
-  name: slack-workflow
+  name: tasuki
 features:
   bot_user:
-    display_name: slack-workflow
+    display_name: tasuki
     always_online: false
   slash_commands:
     # ワークフローでコマンドを増やしたら、ここにも足して App を更新する

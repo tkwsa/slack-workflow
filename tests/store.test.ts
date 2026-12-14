@@ -21,7 +21,7 @@ describe("WorkflowStore", () => {
   let store: WorkflowStore;
 
   beforeEach(async () => {
-    dir = await mkdtemp(join(tmpdir(), "slack-workflow-"));
+    dir = await mkdtemp(join(tmpdir(), "tasuki-"));
     store = new WorkflowStore(dir);
   });
 
