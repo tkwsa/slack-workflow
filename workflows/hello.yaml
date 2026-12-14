@@ -1,0 +1,11 @@
+id: hello
+name: hello に返事する
+description: チャンネルで hello と言われたら、スレッドで返事する
+trigger:
+  type: message
+  pattern: "^[Hh]ello"
+steps:
+  - id: reply
+    type: slack.post
+    text: "<@{{ trigger.user }}> こんにちは"
+    thread: true
