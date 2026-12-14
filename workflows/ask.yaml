@@ -1,0 +1,10 @@
+id: ask
+name: メンションに答える
+description: メンションされたら、言われた内容をそのままスレッドで返す
+trigger:
+  type: mention
+steps:
+  - id: reply
+    type: slack.post
+    text: "受け付けた: {{ trigger.text }}"
+    thread: true

@@ -1,0 +1,16 @@
+id: github-status
+name: GitHub の稼働状況
+description: /gh-status で GitHub の稼働状況を取ってきて返す
+trigger:
+  type: command
+  command: /gh-status
+steps:
+  - id: fetch
+    type: http
+    url: https://www.githubstatus.com/api/v2/status.json
+  - id: compose
+    type: template
+    text: "GitHub: {{ steps.fetch.body.status.description }}（{{ steps.fetch.body.page.updated_at }} 時点）"
+  - id: post
+    type: slack.post
+    text: "{{ steps.compose.text }}"

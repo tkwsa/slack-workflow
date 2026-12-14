@@ -1,0 +1,11 @@
+{
+  "files": { "includes": ["**", "!**/node_modules"] },
+  "formatter": { "indentStyle": "space", "lineWidth": 100 },
+  "linter": {
+    "rules": {
+      "correctness": {
+        "noUnusedImports": { "level": "warn", "fix": "safe" }
+      }
+    }
+  }
+}
