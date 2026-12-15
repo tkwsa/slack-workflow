@@ -333,6 +333,13 @@ describe("新しいステップ", () => {
     assert.equal(truncated.status, "failed");
     assert.match(truncated.error?.message ?? "", /maxTokens で切れた/);
     assert.equal(truncated.steps[1]?.status, "skipped");
+
+    const overflowed = await runWorkflow(workflow, trigger, live, {
+      ...fakeDeps(),
+      llm: llm("model_context_window_exceeded"),
+    });
+    assert.equal(overflowed.status, "failed");
+    assert.match(overflowed.error?.message ?? "", /文脈長の上限/);
   });
 
   it("タイムアウトと再試行回数を定義で変えられる", async () => {
@@ -404,6 +411,29 @@ describe("新しいステップ", () => {
     const texts = (await Promise.all(pending)).map((response) => response.text);
     assert.deepEqual(texts, ["1", "2", "3", "4"]);
     assert.equal(peak, 2);
+  });
+
+  // 枠が漏れると次の呼び出しが永久に待つので、時間で打ち切る
+  it("呼び出しが失敗しても同時実行の枠を返す", { timeout: 1000 }, async () => {
+    const failing = limitConcurrency(
+      {
+        async complete() {
+          throw new Error("boom");
+        },
+      },
+      1,
+    );
+    const request: LlmRequest = {
+      model: "m",
+      prompt: "x",
+      maxTokens: 1,
+      timeoutMs: 1,
+      maxRetries: 0,
+    };
+    for (let attempt = 0; attempt < 3; attempt += 1) {
+      await assert.rejects(failing.complete(request), /boom/);
+    }
+    assert.throws(() => limitConcurrency(fakeLlm(), 0), /1 以上/);
   });
 
   it("set / loop / llm の結果にも env の値を残さない", async () => {

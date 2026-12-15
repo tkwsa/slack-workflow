@@ -286,6 +286,9 @@ const runStep = async (
       if (response.stopReason === "max_tokens") {
         throw new StepError("LLM の返答が maxTokens で切れた（maxTokens を増やす）", input, output);
       }
+      if (response.stopReason === "model_context_window_exceeded") {
+        throw new StepError("LLM の返答が文脈長の上限で切れた（prompt を短くする）", input, output);
+      }
       return { input, output };
     }
   }

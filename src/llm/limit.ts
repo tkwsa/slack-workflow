@@ -10,6 +10,9 @@ export const limitConcurrency = (
   client: LlmClient,
   max: number = DEFAULT_LLM_MAX_CONCURRENCY,
 ): LlmClient => {
+  // 0 以下だと誰も枠を取れず、全部の呼び出しが永久に待つ
+  if (!Number.isInteger(max) || max < 1)
+    throw new Error(`同時実行数は 1 以上の整数にする（${max}）`);
   let running = 0;
   const waiting: (() => void)[] = [];
   const acquire = async (): Promise<void> => {
