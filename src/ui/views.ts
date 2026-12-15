@@ -75,12 +75,8 @@ export const describeTrigger = (trigger: Trigger): string => {
   }
 };
 
-const describeComparison = (comparison: Comparison): string => {
-  const { value, ...operators } = comparison;
-  const [operator, operand] =
-    Object.entries(operators).find(([, item]) => item !== undefined) ?? [];
-  return `${value} ${operator ?? ""} ${String(operand ?? "")}`.trim();
-};
+const describeComparison = ({ value, operator, operand }: Comparison): string =>
+  `${value} ${operator} ${String(operand)}`;
 
 const describeCondition = (condition: Condition): string => {
   if ("all" in condition) return condition.all.map(describeComparison).join(" かつ ");

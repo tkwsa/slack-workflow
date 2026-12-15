@@ -333,6 +333,43 @@ describe("新しいステップ", () => {
     assert.match(refused.error?.message ?? "", /refusal/);
   });
 
+  it("set / loop / llm の結果にも env の値を残さない", async () => {
+    const workflow = load(`  - id: pick
+    type: set
+    values:
+      token: "{{ env.WF_TOKEN }}"
+      all: "{{ steps }}"
+  - id: each
+    type: loop
+    items: "{{ trigger.items }}"
+    steps:
+      - id: echo
+        type: template
+        text: "{{ item }} {{ env.WF_TOKEN }}"
+  - id: ask
+    type: llm
+    prompt: "token={{ env.WF_TOKEN }}"
+`);
+    const secret = "secret-value";
+    const llm: LlmClient = {
+      async complete(request) {
+        return {
+          text: request.prompt,
+          model: request.model,
+          stopReason: "end_turn",
+          usage: { inputTokens: 1, outputTokens: 1 },
+        };
+      },
+    };
+    const run = await runWorkflow(workflow, { items: ["a", "b"] }, live, {
+      ...fakeDeps(),
+      env: { WF_TOKEN: secret },
+      llm,
+    });
+    assert.equal(run.status, "succeeded");
+    assert.equal(JSON.stringify(run).includes(secret), false);
+  });
+
   it("llm が未設定なら失敗する", async () => {
     const workflow = load(`  - id: ask
     type: llm

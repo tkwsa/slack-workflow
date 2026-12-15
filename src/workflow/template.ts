@@ -57,7 +57,8 @@ const SINGLE_PLACEHOLDER = new RegExp(String.raw`^\{\{\s*${PATH}\s*\}\}$`);
 export const resolve = (value: JsonValue, context: JsonObject): JsonValue => {
   if (typeof value === "string") {
     const single = SINGLE_PLACEHOLDER.exec(value);
-    if (single?.[1] !== undefined) return lookup(context, single[1]) ?? null;
+    // 元の値を共有すると、`{{ steps }}` のような参照で出力が自分自身を含んでしまうのでコピーする
+    if (single?.[1] !== undefined) return structuredClone(lookup(context, single[1]) ?? null);
     return render(value, context);
   }
   if (Array.isArray(value)) return value.map((item) => resolve(item, context));
