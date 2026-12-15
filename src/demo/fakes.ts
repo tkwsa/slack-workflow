@@ -3,29 +3,31 @@ import type { LlmClient } from "../workflow/engine.ts";
 /** デモの返答だと分かるよう、HTTP の応答に付ける印 */
 export const SIMULATED = "simulated by the tasuki demo";
 
-const SAMPLE_RESPONSES: Record<string, unknown> = {
-  "https://www.githubstatus.com/api/v2/status.json": {
-    status: { indicator: "none", description: "All Systems Operational" },
-    note: SIMULATED,
-  },
-  "https://www.githubstatus.com/api/v2/incidents/unresolved.json": {
-    incidents: [
-      {
-        name: "Sample incident: delayed Actions runs",
-        status: "investigating",
-        impact: "minor",
-        shortlink: "https://example.com/incidents/1",
-      },
-      {
-        name: "Sample incident: slow Pages builds",
-        status: "monitoring",
-        impact: "minor",
-        shortlink: "https://example.com/incidents/2",
-      },
-    ],
-    note: SIMULATED,
-  },
-};
+const SAMPLE_RESPONSES = new Map<string, unknown>(
+  Object.entries({
+    "https://www.githubstatus.com/api/v2/status.json": {
+      status: { indicator: "none", description: "All Systems Operational" },
+      note: SIMULATED,
+    },
+    "https://www.githubstatus.com/api/v2/incidents/unresolved.json": {
+      incidents: [
+        {
+          name: "Sample incident: delayed Actions runs",
+          status: "investigating",
+          impact: "minor",
+          shortlink: "https://example.com/incidents/1",
+        },
+        {
+          name: "Sample incident: slow Pages builds",
+          status: "monitoring",
+          impact: "minor",
+          shortlink: "https://example.com/incidents/2",
+        },
+      ],
+      note: SIMULATED,
+    },
+  }),
+);
 
 /**
  * 外には出ず、決まった返答を返す fetch。
@@ -33,7 +35,7 @@ const SAMPLE_RESPONSES: Record<string, unknown> = {
  */
 export const demoFetch = (async (input: string | URL | Request, init?: RequestInit) => {
   const url = input instanceof Request ? input.url : String(input);
-  const body = SAMPLE_RESPONSES[url] ?? {
+  const body = SAMPLE_RESPONSES.get(url) ?? {
     note: SIMULATED,
     method: init?.method ?? "GET",
     url,

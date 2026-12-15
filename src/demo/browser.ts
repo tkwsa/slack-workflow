@@ -3,14 +3,19 @@ import { createDemoApp } from "./app.ts";
 /** ビルド時に workflows/*.yaml から埋め込む（id → YAML） */
 declare const DEMO_WORKFLOWS: Record<string, string>;
 
-const BASE = "/demo";
+// 画面の中のパスは URL のハッシュに置く（/demo/#/workflows/hello）。
+// 配信側に「/demo 以下はすべて入口を返す」設定が要らず、深いリンクや再読み込みもそのまま効く
+const ENTRY = "/demo/";
+const BASE = `${ENTRY}#`;
 const MAX_REDIRECTS = 5;
 
 const { app } = await createDemoApp(DEMO_WORKFLOWS);
 
-/** ブラウザの URL（/demo/...）を画面の中のパスにする */
-const toAppUrl = (url: URL): URL =>
-  new URL(`${url.pathname.slice(BASE.length) || "/"}${url.search}`, location.origin);
+/** デモの中を指す URL（/demo/#/...）なら、画面の中のパスにする */
+const toAppUrl = (url: URL): URL | null => {
+  if (url.origin !== location.origin || url.pathname !== ENTRY) return null;
+  return new URL(url.hash.startsWith("#/") ? url.hash.slice(1) : "/", location.origin);
+};
 
 const toBrowserPath = (url: URL): string => `${BASE}${url.pathname}${url.search}`;
 
@@ -26,10 +31,10 @@ const render = (source: string): void => {
   document.head.replaceChildren(...[...page.head.children].map((node) => document.adoptNode(node)));
   const style = document.createElement("link");
   style.rel = "stylesheet";
-  style.href = `${BASE}/demo.css`;
+  style.href = `${ENTRY}demo.css`;
   document.head.append(style);
   document.body.replaceWith(document.adoptNode(page.body));
-  // 画面の中のリンクは / 始まりなので、新しいタブで開いても届くよう /demo を付ける
+  // 画面の中のリンクは / 始まりなので、新しいタブで開いても届くよう /demo/# を付ける
   for (const [selector, attribute] of [
     ["a[href^='/']", "href"],
     ["form[action^='/']", "action"],
@@ -67,7 +72,8 @@ const show = async (request: Request, push: boolean): Promise<void> => {
   }
 };
 
-const current = (): Request => new Request(toAppUrl(new URL(location.href)));
+const current = (): Request =>
+  new Request(toAppUrl(new URL(location.href)) ?? new URL("/", location.origin));
 
 document.addEventListener("click", (event) => {
   const link = (event.target as Element | null)?.closest("a");
@@ -75,25 +81,24 @@ document.addEventListener("click", (event) => {
   if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) {
     return;
   }
-  const url = new URL(link.href);
-  if (url.origin !== location.origin || !url.pathname.startsWith(`${BASE}/`)) return;
+  const target = toAppUrl(new URL(link.href));
+  if (target === null) return;
   event.preventDefault();
-  void show(new Request(toAppUrl(url)), true);
+  void show(new Request(target), true);
 });
 
 document.addEventListener("submit", (event) => {
   const form = event.target as HTMLFormElement;
   const submitter = event.submitter as HTMLButtonElement | null;
   const action = submitter?.getAttribute("formaction") ?? form.getAttribute("action") ?? "";
-  const url = new URL(action, location.href);
-  if (!url.pathname.startsWith(`${BASE}/`)) return;
+  const target = toAppUrl(new URL(action, location.href));
+  if (target === null) return;
   event.preventDefault();
-  // 画面のフォームにファイルの入力は無いので、値はすべて文字列
-  const fields = new FormData(form, submitter) as unknown as Record<string, string>;
-  void show(
-    new Request(toAppUrl(url), { method: "POST", body: new URLSearchParams(fields) }),
-    false,
+  // 画面のフォームにファイルの入力は無いが、念のため文字列の値だけを送る
+  const fields = [...new FormData(form, submitter)].flatMap(([key, value]) =>
+    typeof value === "string" ? [[key, value]] : [],
   );
+  void show(new Request(target, { method: "POST", body: new URLSearchParams(fields) }), false);
 });
 
 window.addEventListener("popstate", () => void show(current(), false));

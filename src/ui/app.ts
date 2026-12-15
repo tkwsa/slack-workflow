@@ -28,7 +28,12 @@ export type UiRoutesDeps = {
   jobs: () => ScheduledJob[];
   /** 画面を出す時点で Slack につながっているか（接続は画面の起動を待たずに進む） */
   slackConnected: () => boolean;
+  /** 編集画面に出す、テスト実行で何が実際に起きるかの説明。省略時はサーバーでの動き */
+  testRunNote?: string;
 };
+
+const TEST_RUN_NOTE =
+  "テスト実行は保存前の定義で動かす。slack.post は投稿せず、投稿内容だけを表示する。wait は待たない。http と llm は実際にリクエストする。";
 
 export type UiDeps = UiRoutesDeps & {
   /** 受け付ける Host（`127.0.0.1:3000` など） */
@@ -118,6 +123,7 @@ export const createUiRoutes = (deps: UiRoutesDeps): Hono => {
         state,
         runs: id === null ? [] : history.list(id),
         slackConnected: deps.slackConnected(),
+        testRunNote: deps.testRunNote ?? TEST_RUN_NOTE,
       }),
       status,
     );

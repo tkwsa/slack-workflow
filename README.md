@@ -36,7 +36,7 @@ pnpm build:site   # site-dist/ に書き出す
 pnpm dev:site     # 書き出して http://127.0.0.1:8000 で配る（デモは /demo/）
 ```
 
-Cloudflare Pages に置くときは、ビルドコマンドを `pnpm build:site`、出力先を `site-dist` にする。`/demo/` 以下の深いパスは `site/_redirects` でデモの入口に返す。
+Cloudflare Pages に置くときは、ビルドコマンドを `pnpm build:site`、出力先を `site-dist` にする。デモの中の画面は `/demo/#/workflows/hello` のように URL のハッシュで表すので、配信側の書き換え設定は要らない。
 
 ## ワークフローの書き方
 
