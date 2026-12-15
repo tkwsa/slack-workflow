@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
+import { limitConcurrency } from "../src/llm/limit.ts";
 import { evaluate } from "../src/workflow/condition.ts";
 import {
   dryRunSleep,
@@ -9,7 +10,7 @@ import {
 } from "../src/workflow/engine.ts";
 import type { Workflow } from "../src/workflow/schema.ts";
 import { resolve } from "../src/workflow/template.ts";
-import { fakeDeps, parseSteps } from "./helpers.ts";
+import { fakeDeps, fakeLlm, parseSteps } from "./helpers.ts";
 
 const load = (steps: string): Workflow => {
   const result = parseSteps(steps);
@@ -301,27 +302,19 @@ describe("新しいステップ", () => {
     type: slack.post
     text: "{{ steps.ask.text }}"
 `);
-    const requests: LlmRequest[] = [];
-    const llm = (stopReason: string): LlmClient => ({
-      async complete(request) {
-        requests.push(request);
-        return {
-          text: "要約",
-          model: request.model,
-          stopReason,
-          usage: { inputTokens: 10, outputTokens: 2 },
-        };
-      },
-    });
-    const deps = { ...fakeDeps(), llm: llm("end_turn") };
+    const llm = (stopReason: string) => fakeLlm(stopReason, () => "要約");
+    const answered = llm("end_turn");
+    const deps = { ...fakeDeps(), llm: answered };
     const run = await runWorkflow(workflow, trigger, live, deps);
     assert.equal(run.status, "succeeded");
-    assert.deepEqual(requests[0], {
+    assert.deepEqual(answered.requests[0], {
       model: "claude-opus-5-5",
       system: "短く答える",
       prompt: "要約して: hello",
       maxTokens: 4096,
       effort: "low",
+      timeoutMs: 60_000,
+      maxRetries: 1,
     });
     assert.equal(deps.posted[0]?.text, "要約");
 
@@ -331,6 +324,116 @@ describe("新しいステップ", () => {
     });
     assert.equal(refused.status, "failed");
     assert.match(refused.error?.message ?? "", /refusal/);
+
+    // 途中で切れた返答は投稿しない
+    const truncated = await runWorkflow(workflow, trigger, live, {
+      ...fakeDeps(),
+      llm: llm("max_tokens"),
+    });
+    assert.equal(truncated.status, "failed");
+    assert.match(truncated.error?.message ?? "", /maxTokens で切れた/);
+    assert.equal(truncated.steps[1]?.status, "skipped");
+
+    const overflowed = await runWorkflow(workflow, trigger, live, {
+      ...fakeDeps(),
+      llm: llm("model_context_window_exceeded"),
+    });
+    assert.equal(overflowed.status, "failed");
+    assert.match(overflowed.error?.message ?? "", /文脈長の上限/);
+  });
+
+  it("タイムアウトと再試行回数を定義で変えられる", async () => {
+    const workflow = load(`  - id: ask
+    type: llm
+    prompt: x
+    timeoutSeconds: 5
+    maxRetries: 0
+`);
+    const llm = fakeLlm();
+    await runWorkflow(workflow, trigger, live, { ...fakeDeps(), llm });
+    const [request] = llm.requests;
+    assert.equal(request?.timeoutMs, 5000);
+    assert.equal(request?.maxRetries, 0);
+    assert.ok(errorsOf("  - id: a\n    type: llm\n    prompt: x\n    maxRetries: 6\n").length > 0);
+  });
+
+  it("1 回の実行で llm を呼べる回数を超えたら失敗する（loop の中も数える）", async () => {
+    const workflow = load(`  - id: each
+    type: loop
+    items: "{{ trigger.items }}"
+    steps:
+      - id: ask
+        type: llm
+        prompt: "{{ item }}"
+`);
+    const llm = fakeLlm();
+    const deps = { ...fakeDeps(), llm, llmMaxCallsPerRun: 2 };
+    const run = await runWorkflow(workflow, { items: ["a", "b", "c"] }, live, deps);
+    assert.equal(run.status, "failed");
+    assert.match(run.error?.message ?? "", /2 回まで/);
+    assert.equal(llm.requests.length, 2);
+
+    // 回数は実行ごとに数え直す
+    const next = await runWorkflow(workflow, { items: ["a", "b"] }, live, deps);
+    assert.equal(next.status, "succeeded");
+  });
+
+  it("同時に走る llm の呼び出しを上限までにする", async () => {
+    let running = 0;
+    let peak = 0;
+    const releases: (() => void)[] = [];
+    const inner = fakeLlm();
+    const slow: LlmClient = {
+      async complete(request) {
+        running += 1;
+        peak = Math.max(peak, running);
+        await new Promise<void>((done) => releases.push(done));
+        running -= 1;
+        return inner.complete(request);
+      },
+    };
+    const limited = limitConcurrency(slow, 2);
+    const request: LlmRequest = {
+      model: "m",
+      prompt: "x",
+      maxTokens: 1,
+      timeoutMs: 1,
+      maxRetries: 0,
+    };
+    const pending = [1, 2, 3, 4].map((n) => limited.complete({ ...request, prompt: String(n) }));
+    const tick = (): Promise<void> => new Promise((done) => setImmediate(done));
+    await tick();
+    assert.equal(releases.length, 2);
+    while (releases.length > 0) {
+      releases.shift()?.();
+      await tick();
+    }
+    const texts = (await Promise.all(pending)).map((response) => response.text);
+    assert.deepEqual(texts, ["1", "2", "3", "4"]);
+    assert.equal(peak, 2);
+  });
+
+  // 枠が漏れると次の呼び出しが永久に待つので、時間で打ち切る
+  it("呼び出しが失敗しても同時実行の枠を返す", { timeout: 1000 }, async () => {
+    const failing = limitConcurrency(
+      {
+        async complete() {
+          throw new Error("boom");
+        },
+      },
+      1,
+    );
+    const request: LlmRequest = {
+      model: "m",
+      prompt: "x",
+      maxTokens: 1,
+      timeoutMs: 1,
+      maxRetries: 0,
+    };
+    for (let attempt = 0; attempt < 3; attempt += 1) {
+      await assert.rejects(failing.complete(request), /boom/);
+    }
+    assert.throws(() => limitConcurrency(fakeLlm(), 0), /1 以上/);
   });
 
   it("set / loop / llm の結果にも env の値を残さない", async () => {
@@ -351,20 +454,10 @@ describe("新しいステップ", () => {
     prompt: "token={{ env.WF_TOKEN }}"
 `);
     const secret = "secret-value";
-    const llm: LlmClient = {
-      async complete(request) {
-        return {
-          text: request.prompt,
-          model: request.model,
-          stopReason: "end_turn",
-          usage: { inputTokens: 1, outputTokens: 1 },
-        };
-      },
-    };
     const run = await runWorkflow(workflow, { items: ["a", "b"] }, live, {
       ...fakeDeps(),
       env: { WF_TOKEN: secret },
-      llm,
+      llm: fakeLlm(),
     });
     assert.equal(run.status, "succeeded");
     assert.equal(JSON.stringify(run).includes(secret), false);

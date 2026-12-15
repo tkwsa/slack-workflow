@@ -1,4 +1,10 @@
-import type { EngineDeps, SlackMessage } from "../src/workflow/engine.ts";
+import type {
+  EngineDeps,
+  LlmClient,
+  LlmRequest,
+  LlmResponse,
+  SlackMessage,
+} from "../src/workflow/engine.ts";
 import { type ParseResult, parseWorkflow, type Workflow } from "../src/workflow/schema.ts";
 
 export type FakeRequest = { url: string; method: string; body: string | undefined };
@@ -27,6 +33,26 @@ export const fakeDeps = (
         posted.push(message);
         return { channel: message.channel, ts: "1700000000.000100" };
       },
+    },
+  };
+};
+
+/** 受けた依頼を記録し、決まった stop_reason で返す LLM。text は既定で prompt をそのまま返す */
+export const fakeLlm = (
+  stopReason = "end_turn",
+  text: (request: LlmRequest) => string = (request) => request.prompt,
+): LlmClient & { requests: LlmRequest[] } => {
+  const requests: LlmRequest[] = [];
+  return {
+    requests,
+    async complete(request): Promise<LlmResponse> {
+      requests.push(request);
+      return {
+        text: text(request),
+        model: request.model,
+        stopReason,
+        usage: { inputTokens: 1, outputTokens: 1 },
+      };
     },
   };
 };
