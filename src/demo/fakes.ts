@@ -7,6 +7,7 @@ const SAMPLE_RESPONSES = new Map<string, unknown>(
   Object.entries({
     "https://www.githubstatus.com/api/v2/status.json": {
       status: { indicator: "none", description: "All Systems Operational" },
+      page: { updated_at: "2026-12-15T09:00:00Z" },
       note: SIMULATED,
     },
     "https://www.githubstatus.com/api/v2/incidents/unresolved.json": {
@@ -48,8 +49,8 @@ export const demoLlm: LlmClient = {
   async complete(request) {
     const firstLine = request.prompt.trim().split("\n")[0] ?? "";
     const text =
-      `（デモの返答: 実際には ${request.model} が答える）\n` +
-      `依頼の 1 行目: ${firstLine.slice(0, 80)}`;
+      `(Simulated reply. In tasuki, ${request.model} answers here.)\n` +
+      `First line of the prompt: ${firstLine.slice(0, 80)}`;
     return {
       text,
       model: request.model,

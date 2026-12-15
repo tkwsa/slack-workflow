@@ -1,0 +1,15 @@
+id: daily-report
+name: Morning report
+description: Post a report at 9:00 on weekdays
+trigger:
+  type: schedule
+  cron: "0 9 * * 1-5"
+  timezone: UTC
+  channel: C0123456789
+steps:
+  - id: compose
+    type: template
+    text: "Good morning. Report for {{ trigger.firedAt }}"
+  - id: post
+    type: slack.post
+    text: "{{ steps.compose.text }}"

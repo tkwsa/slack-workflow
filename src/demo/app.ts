@@ -35,8 +35,9 @@ export const createDemoApp = async (
     run,
     jobs: () => scheduler.jobs(),
     slackConnected: () => false,
+    locale: "en",
     testRunNote:
-      "テスト実行は保存前の定義で動かす。このデモでは slack.post・wait・http・llm のどれも外に出ず、作り物の結果を返す。",
+      "Test runs use the unsaved definition. In this demo nothing leaves your browser: slack.post, wait, http and llm all return simulated results.",
   });
   return { app, stop: () => scheduler.stop() };
 };

@@ -1,0 +1,10 @@
+id: ask
+name: Answer mentions
+description: When the app is mentioned, echo the request back in the thread
+trigger:
+  type: mention
+steps:
+  - id: reply
+    type: slack.post
+    text: "Got it: {{ trigger.text }}"
+    thread: true

@@ -1,24 +1,41 @@
+/* 色はすべて wanoiro（https://wanoiro.tkwsa.dev）から取る */
 :root {
   color-scheme: light dark;
-  --bg: #fbfaf8;
-  --fg: #1d1b19;
-  --muted: #6b655f;
-  --border: #e4dfd8;
-  --panel: #f3efe9;
-  --accent: #c8323c;
-  --accent-fg: #fff;
-  --code-bg: #1f1d1b;
-  --code-fg: #ece7e1;
+  --akaneiro: #b7282e;
+  --momoiro: #f09199;
+  --tokiiro: #f4b3c2;
+  --wakakusairo: #c3d825;
+  --kinari: #fbfaf5;
+  --gofuniro: #fffffc;
+  --sakurairo: #fef4f4;
+  --shikkoku: #0d0015;
+  --tetsukon: #17184b;
+  --sumiiro: #595857;
+  --nezumiiro: #949495;
+
+  --bg: var(--kinari);
+  --fg: var(--shikkoku);
+  --muted: var(--sumiiro);
+  --border: #9494954d; /* nezumiiro 30% */
+  --panel: var(--sakurairo);
+  /* 文字と線のアクセント（襷の茜色） */
+  --accent: var(--akaneiro);
+  /* ボタンの地はどちらのテーマでも茜色 */
+  --button-bg: var(--akaneiro);
+  --button-fg: var(--gofuniro);
+  --code-bg: var(--tetsukon);
+  --code-fg: var(--kinari);
+  --code-muted: var(--nezumiiro);
+  --code-key: var(--tokiiro);
+  --code-string: var(--wakakusairo);
 }
 @media (prefers-color-scheme: dark) {
   :root {
-    --bg: #161514;
-    --fg: #ece7e1;
-    --muted: #a39b93;
-    --border: #34302c;
-    --panel: #1f1d1b;
-    --accent: #e0545d;
-    --code-bg: #0f0e0d;
+    --bg: var(--shikkoku);
+    --fg: var(--kinari);
+    --muted: var(--nezumiiro);
+    --panel: var(--tetsukon);
+    --accent: var(--momoiro);
   }
 }
 * {
@@ -83,11 +100,11 @@ footer {
   display: inline-block;
   padding: 0.7rem 1.3rem;
   border-radius: 8px;
-  background: var(--accent);
-  color: var(--accent-fg);
+  background: var(--button-bg);
+  color: var(--button-fg);
   text-decoration: none;
   font-weight: 600;
-  border: 1px solid var(--accent);
+  border: 1px solid var(--button-bg);
 }
 .button:hover {
   filter: brightness(1.08);
@@ -148,9 +165,9 @@ h1 {
 }
 .code-title {
   font-size: 0.8rem;
-  color: #a39b93;
+  color: var(--code-muted);
   padding: 0.6rem 1rem;
-  border-bottom: 1px solid #34302c;
+  border-bottom: 1px solid #9494954d;
 }
 .code pre {
   margin: 0;
@@ -158,10 +175,10 @@ h1 {
   overflow-x: auto;
 }
 .code .k {
-  color: #f0a07a;
+  color: var(--code-key);
 }
 .code .s {
-  color: #a8d5a2;
+  color: var(--code-string);
 }
 .flow {
   list-style: none;

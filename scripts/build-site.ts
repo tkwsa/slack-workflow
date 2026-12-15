@@ -8,7 +8,8 @@ import { directoryFiles } from "../src/workflow/store-fs.ts";
 
 const OUT = "site-dist";
 
-const workflows = await readAllFiles(directoryFiles("workflows"));
+// デモには英語の画面に合わせた英語のワークフローを埋め込む
+const workflows = await readAllFiles(directoryFiles("src/demo/workflows"));
 
 await rm(OUT, { recursive: true, force: true });
 await cp("site", OUT, { recursive: true });

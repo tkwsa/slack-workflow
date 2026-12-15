@@ -1,0 +1,16 @@
+id: github-status
+name: GitHub status
+description: /gh-status fetches GitHub's current status and replies with it
+trigger:
+  type: command
+  command: /gh-status
+steps:
+  - id: fetch
+    type: http
+    url: https://www.githubstatus.com/api/v2/status.json
+  - id: compose
+    type: template
+    text: "GitHub: {{ steps.fetch.body.status.description }} (as of {{ steps.fetch.body.page.updated_at }})"
+  - id: post
+    type: slack.post
+    text: "{{ steps.compose.text }}"

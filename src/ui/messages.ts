@@ -1,0 +1,163 @@
+import { html } from "hono/html";
+
+type Html = ReturnType<typeof html>;
+
+export type Locale = "ja" | "en";
+
+/** 画面の文言。エンジンが返すエラー文やスキップの理由は含まない（日本語のまま出る） */
+export type Messages = {
+  lang: Locale;
+  dateLocale: string;
+  slackStatus: (connected: boolean) => string;
+  command: (command: string) => string;
+  message: (pattern: string) => string;
+  mention: (pattern: string | undefined) => string;
+  schedule: (cron: string, timezone: string | undefined) => string;
+  and: string;
+  or: string;
+  triggerChannel: string;
+  replyInThread: string;
+  filterCondition: string;
+  iterations: (count: number) => string;
+  iterationIndex: (index: number) => string;
+  runMode: (mode: "live" | "test") => string;
+  stoppedBy: (stepId: string) => string;
+  triggerInput: string;
+  stepHeaders: [string, string, string, string];
+  noRuns: string;
+  runHeaders: [string, string, string, string];
+  nextRun: (time: string) => string;
+  workflows: string;
+  newWorkflow: string;
+  workflowHeaders: [string, string, string, string];
+  definitionError: (errors: string[]) => string;
+  recentRuns: string;
+  definition: string;
+  testInput: string;
+  testRunNote: string;
+  create: string;
+  save: string;
+  testRun: string;
+  testResult: string;
+  runTitle: (workflowName: string) => string;
+  runHeading: (workflowLink: Html) => Html;
+  notFound: string;
+  notFoundBody: (backLink: (label: string) => Html) => Html;
+  saved: string;
+  payloadNotObject: string;
+  /** 新規作成画面に最初から入れておく定義 */
+  newWorkflowSource: string;
+};
+
+const ja: Messages = {
+  lang: "ja",
+  dateLocale: "ja-JP",
+  slackStatus: (connected) => `Slack: ${connected ? "接続中" : "未接続（画面とテスト実行のみ）"}`,
+  command: (command) => `コマンド ${command}`,
+  message: (pattern) => `メッセージ /${pattern}/`,
+  mention: (pattern) => (pattern === undefined ? "メンション" : `メンション /${pattern}/`),
+  schedule: (cron, timezone) => `定期実行 ${cron}${timezone === undefined ? "" : ` (${timezone})`}`,
+  and: " かつ ",
+  or: " または ",
+  triggerChannel: "（トリガーのチャンネル）",
+  replyInThread: "トリガーのスレッドに返信",
+  filterCondition: "通す条件",
+  iterations: (count) => `要素ごとの結果（${count} 件）`,
+  iterationIndex: (index) => `${index} 件目`,
+  runMode: (mode) => (mode === "test" ? "テスト（Slack へは投稿しない）" : "本番"),
+  stoppedBy: (stepId) => `${stepId} で止まった`,
+  triggerInput: "トリガー入力",
+  stepHeaders: ["ステップ", "状態", "時間", "入出力"],
+  noRuns: "まだ実行していない",
+  runHeaders: ["時刻", "ワークフロー", "種別", "状態"],
+  nextRun: (time) => `次回 ${time}`,
+  workflows: "ワークフロー",
+  newWorkflow: "新しいワークフロー",
+  workflowHeaders: ["id", "名前", "トリガー", "ステップ"],
+  definitionError: (errors) => `定義エラー: ${errors.join(" / ")}`,
+  recentRuns: "直近の実行",
+  definition: "定義（YAML）",
+  testInput: "テスト用のトリガー入力（JSON）",
+  testRunNote:
+    "テスト実行は保存前の定義で動かす。slack.post は投稿せず、投稿内容だけを表示する。wait は待たない。http と llm は実際にリクエストする。",
+  create: "作成",
+  save: "保存",
+  testRun: "テスト実行",
+  testResult: "テスト結果",
+  runTitle: (workflowName) => `実行 ${workflowName}`,
+  runHeading: (workflowLink) => html`${workflowLink} の実行`,
+  notFound: "見つからない",
+  notFoundBody: (backLink) => html`見つからない。${backLink("一覧へ戻る")}`,
+  saved: "保存した",
+  payloadNotObject: "トリガー入力は JSON のオブジェクトにする",
+  newWorkflowSource: `id: my-workflow
+name: 新しいワークフロー
+description: hello に返事をする
+trigger:
+  type: message
+  pattern: hello
+steps:
+  - id: reply
+    type: slack.post
+    text: "<@{{ trigger.user }}> こんにちは"
+    thread: true
+`,
+};
+
+const en: Messages = {
+  lang: "en",
+  dateLocale: "en-US",
+  slackStatus: (connected) =>
+    `Slack: ${connected ? "connected" : "not connected (UI and test runs only)"}`,
+  command: (command) => `Command ${command}`,
+  message: (pattern) => `Message /${pattern}/`,
+  mention: (pattern) => (pattern === undefined ? "Mention" : `Mention /${pattern}/`),
+  schedule: (cron, timezone) => `Schedule ${cron}${timezone === undefined ? "" : ` (${timezone})`}`,
+  and: " and ",
+  or: " or ",
+  triggerChannel: "(the trigger's channel)",
+  replyInThread: "Reply in the trigger's thread",
+  filterCondition: "pass when",
+  iterations: (count) => `Results per item (${count})`,
+  iterationIndex: (index) => `Item ${index}`,
+  runMode: (mode) => (mode === "test" ? "Test (not posted to Slack)" : "Live"),
+  stoppedBy: (stepId) => `Stopped at ${stepId}`,
+  triggerInput: "Trigger input",
+  stepHeaders: ["Step", "Status", "Time", "Input / output"],
+  noRuns: "No runs yet",
+  runHeaders: ["Time", "Workflow", "Kind", "Status"],
+  nextRun: (time) => `next ${time}`,
+  workflows: "Workflows",
+  newWorkflow: "New workflow",
+  workflowHeaders: ["id", "Name", "Trigger", "Steps"],
+  definitionError: (errors) => `Invalid definition: ${errors.join(" / ")}`,
+  recentRuns: "Recent runs",
+  definition: "Definition (YAML)",
+  testInput: "Trigger input for test runs (JSON)",
+  testRunNote:
+    "Test runs use the unsaved definition. slack.post shows the message instead of posting it, and wait doesn't wait. http and llm make real requests.",
+  create: "Create",
+  save: "Save",
+  testRun: "Test run",
+  testResult: "Test result",
+  runTitle: (workflowName) => `Run of ${workflowName}`,
+  runHeading: (workflowLink) => html`Run of ${workflowLink}`,
+  notFound: "Not found",
+  notFoundBody: (backLink) => html`Not found. ${backLink("Back to the list")}`,
+  saved: "Saved",
+  payloadNotObject: "The trigger input must be a JSON object",
+  newWorkflowSource: `id: my-workflow
+name: New workflow
+description: Reply to hello
+trigger:
+  type: message
+  pattern: hello
+steps:
+  - id: reply
+    type: slack.post
+    text: "Hi <@{{ trigger.user }}>"
+    thread: true
+`,
+};
+
+export const MESSAGES: Record<Locale, Messages> = { ja, en };
