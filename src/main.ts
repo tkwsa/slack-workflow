@@ -1,6 +1,7 @@
 import { mkdir } from "node:fs/promises";
 import { resolve } from "node:path";
 import { serve } from "@hono/node-server";
+import { createAnthropicLlm } from "./llm/anthropic.ts";
 import { Scheduler } from "./scheduler.ts";
 import { createBoltApp, registerHandlers } from "./slack/bolt.ts";
 import { createUiApp } from "./ui/app.ts";
@@ -29,7 +30,12 @@ await mkdir(WORKFLOWS_DIR, { recursive: true });
 const store = new WorkflowStore(WORKFLOWS_DIR);
 const history = new RunHistory();
 const bolt = botToken !== "" && appToken !== "" ? createBoltApp({ botToken, appToken }) : null;
-const engineDeps: EngineDeps = { slack: bolt?.poster ?? null, fetch, env: workflowEnv };
+const engineDeps: EngineDeps = {
+  slack: bolt?.poster ?? null,
+  fetch,
+  env: workflowEnv,
+  llm: createAnthropicLlm(),
+};
 const run = createRunner(engineDeps, history);
 
 const scheduler = new Scheduler(run);

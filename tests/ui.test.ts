@@ -65,6 +65,35 @@ describe("UI", () => {
     assert.match(body, /class="node step"/);
   });
 
+  it("条件と loop の中のステップを流れに出す", async () => {
+    await writeFile(
+      join(dir, "flow.yaml"),
+      `id: flow
+name: Flow
+trigger:
+  type: command
+  command: /flow
+steps:
+  - id: each
+    type: loop
+    items: "{{ trigger.items }}"
+    if:
+      value: "{{ trigger.text }}"
+      gte: 2
+    steps:
+      - id: only-open
+        type: filter
+        condition:
+          value: "{{ item.state }}"
+          exists: false
+`,
+    );
+    const body = await (await app.request("/workflows/flow")).text();
+    assert.match(body, /\{\{ trigger.text \}\} gte 2/);
+    assert.match(body, /\{\{ item.state \}\} exists false/);
+    assert.match(body, /only-open/);
+  });
+
   it("無いワークフローは 404", async () => {
     assert.equal((await app.request("/workflows/nothing")).status, 404);
   });

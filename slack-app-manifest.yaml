@@ -10,6 +10,9 @@ features:
     - command: /gh-status
       description: GitHub の稼働状況を返す
       should_escape: false
+    - command: /gh-incidents
+      description: GitHub の未解決の障害を要約して返す
+      should_escape: false
 oauth_config:
   scopes:
     bot:

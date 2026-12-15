@@ -1,16 +1,9 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { dryRunSlack, runWorkflow } from "../src/workflow/engine.ts";
-import { parseWorkflow, type Workflow } from "../src/workflow/schema.ts";
-import { fakeDeps } from "./helpers.ts";
+import { fakeDeps, loadWorkflow } from "./helpers.ts";
 
-const load = (source: string): Workflow => {
-  const result = parseWorkflow(source);
-  if (!result.ok) throw new Error(result.errors.join(", "));
-  return result.workflow;
-};
-
-const workflow = load(`id: status
+const workflow = loadWorkflow(`id: status
 name: status
 trigger:
   type: command
@@ -76,7 +69,7 @@ describe("runWorkflow", () => {
   });
 
   it("thread: true ならトリガーのスレッドに返信する", async () => {
-    const threaded = load(`id: t
+    const threaded = loadWorkflow(`id: t
 name: t
 trigger:
   type: message
@@ -93,7 +86,7 @@ steps:
   });
 
   it("env の値を使えて、実行結果には伏せ字で残す", async () => {
-    const withSecret = load(`id: secret
+    const withSecret = loadWorkflow(`id: secret
 name: secret
 trigger:
   type: command
@@ -117,7 +110,7 @@ steps:
   });
 
   it("template の出力・エスケープ後の値・エラーも伏せ字にする", async () => {
-    const chained = load(`id: chained
+    const chained = loadWorkflow(`id: chained
 name: chained
 trigger:
   type: command

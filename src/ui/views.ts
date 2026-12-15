@@ -1,7 +1,7 @@
 import { html } from "hono/html";
 import type { ScheduledJob } from "../scheduler.ts";
 import type { RunResult, StepResult } from "../workflow/engine.ts";
-import type { Step, Trigger, Workflow } from "../workflow/schema.ts";
+import type { Comparison, Condition, Step, Trigger, Workflow } from "../workflow/schema.ts";
 import type { WorkflowEntry } from "../workflow/store.ts";
 
 type Html = ReturnType<typeof html>;
@@ -32,6 +32,9 @@ button.primary { background: #3b6fd8; border-color: #3b6fd8; color: #fff; }
 .flow .node dl { margin: .25rem 0 0; font-size: .8rem; }
 .flow .node dt { color: var(--muted); }
 .flow .node dd { margin: 0 0 .2rem; word-break: break-all; }
+.flow .node .flow { margin-top: .4rem; }
+.flow .node .node { min-width: 8rem; }
+.iteration { margin: .4rem 0 0 .5rem; padding-left: .5rem; border-left: 2px solid var(--border); }
 .grid { display: grid; grid-template-columns: 2fr 1fr; gap: 1rem; }
 .notice { padding: .5rem .75rem; border-radius: 6px; border: 1px solid var(--ok); }
 .errors { padding: .5rem .75rem; border-radius: 6px; border: 1px solid var(--ng); }
@@ -72,42 +75,92 @@ export const describeTrigger = (trigger: Trigger): string => {
   }
 };
 
-const stepFields = (step: Step): [string, string][] => {
+const describeComparison = ({ value, operator, operand }: Comparison): string =>
+  `${value} ${operator} ${String(operand)}`;
+
+const describeCondition = (condition: Condition): string => {
+  if ("all" in condition) return condition.all.map(describeComparison).join(" かつ ");
+  if ("any" in condition) return condition.any.map(describeComparison).join(" または ");
+  return describeComparison(condition);
+};
+
+type Field = [string, string];
+
+const typeFields = (step: Step): Field[] => {
   switch (step.type) {
     case "template":
       return [["text", step.text]];
     case "http":
       return [
         ["request", `${step.method} ${step.url}`],
-        ...(step.body === undefined ? [] : [["body", step.body] as [string, string]]),
+        ...(step.body === undefined ? [] : [["body", step.body] as Field]),
       ];
     case "slack.post":
       return [
         ["channel", step.channel ?? "（トリガーのチャンネル）"],
         ["text", step.text],
-        ...(step.thread ? [["thread", "トリガーのスレッドに返信"] as [string, string]] : []),
+        ...(step.thread ? [["thread", "トリガーのスレッドに返信"] as Field] : []),
       ];
+    case "set":
+      return [["values", formatJson(step.values)]];
+    case "filter":
+      return [["通す条件", describeCondition(step.condition)]];
+    case "wait":
+      return [["seconds", String(step.seconds)]];
+    case "llm":
+      return [
+        ["model", step.model],
+        ...(step.system === undefined ? [] : [["system", step.system] as Field]),
+        ["prompt", step.prompt],
+      ];
+    case "loop":
+      return [["items", step.items]];
   }
 };
 
-const triggerFields = (trigger: Trigger): [string, string][] =>
+const stepFields = (step: Step): Field[] => [
+  ...(step.if === undefined ? [] : [["if", describeCondition(step.if)] as Field]),
+  ...typeFields(step),
+];
+
+const triggerFields = (trigger: Trigger): Field[] =>
   trigger.type === "schedule" ? [["channel", trigger.channel]] : [];
 
-const node = (label: string, title: string, fields: [string, string][], kind: string): Html =>
+const node = (
+  label: string,
+  title: string,
+  fields: Field[],
+  kind: string,
+  children: Html | string = "",
+): Html =>
   html`<div class="node ${kind}">
     <span class="badge">${label}</span> <strong>${title}</strong>
     <dl>
       ${fields.map(([key, value]) => html`<dt>${key}</dt><dd><code>${value}</code></dd>`)}
     </dl>
+    ${children}
   </div>`;
+
+const stepNode = (step: Step): Html =>
+  node(
+    step.type,
+    step.id,
+    stepFields(step),
+    "step",
+    step.type === "loop"
+      ? html`<div class="flow">
+          ${step.steps.map(
+            (inner, index) =>
+              html`${index === 0 ? "" : html`<span class="arrow">→</span>`}${stepNode(inner)}`,
+          )}
+        </div>`
+      : "",
+  );
 
 /** トリガーからステップまでを左から右へ並べる */
 const flow = (workflow: Workflow): Html => html`<div class="flow">
   ${node("trigger", describeTrigger(workflow.trigger), triggerFields(workflow.trigger), "trigger")}
-  ${workflow.steps.map(
-    (step) =>
-      html`<span class="arrow">→</span>${node(step.type, step.id, stepFields(step), "step")}`,
-  )}
+  ${workflow.steps.map((step) => html`<span class="arrow">→</span>${stepNode(step)}`)}
 </div>`;
 
 export const formatJson = (value: unknown): string => JSON.stringify(value, null, 2);
@@ -117,10 +170,24 @@ const formatTime = (time: string | Date): string =>
 
 const stepRow = (step: StepResult): Html => html`<tr>
   <td><strong>${step.id}</strong><br /><span class="badge">${step.type}</span></td>
-  <td class="${step.status}">${step.status}</td>
+  <td class="${step.status}">
+    ${step.status}${step.reason === undefined ? "" : html`<br /><span class="muted">${step.reason}</span>`}
+  </td>
   <td>${step.durationMs} ms</td>
   <td>
     ${step.error === undefined ? "" : html`<p class="failed">${step.error}</p>`}
+    ${
+      step.iterations === undefined
+        ? ""
+        : html`<details><summary>要素ごとの結果（${step.iterations.length} 件）</summary>
+            ${step.iterations.map(
+              (iteration) => html`<div class="iteration">
+                <span class="muted">${iteration.index} 件目</span> <code>${formatJson(iteration.item)}</code>
+                <table><tbody>${iteration.steps.map(stepRow)}</tbody></table>
+              </div>`,
+            )}
+          </details>`
+    }
     ${step.input === undefined ? "" : html`<details><summary>input</summary><pre>${formatJson(step.input)}</pre></details>`}
     ${step.output === undefined ? "" : html`<details open><summary>output</summary><pre>${formatJson(step.output)}</pre></details>`}
   </td>
@@ -132,6 +199,7 @@ const runDetail = (run: RunResult): Html => html`
     <span class="badge">${run.mode === "test" ? "テスト（Slack へは投稿しない）" : "本番"}</span>
     <span class="badge">${run.source}</span>
     <span class="muted">${formatTime(run.startedAt)}</span>
+    ${run.stoppedBy === undefined ? "" : html`<span class="badge">${run.stoppedBy} で止まった</span>`}
   </p>
   <details><summary>トリガー入力</summary><pre>${formatJson(run.trigger)}</pre></details>
   <table>
@@ -236,7 +304,7 @@ export const editorPage = (props: {
             <h2>テスト用のトリガー入力（JSON）</h2>
             <textarea name="payload" rows="12" spellcheck="false">${state.payload}</textarea>
             <p class="muted">
-              テスト実行は保存前の定義で動かす。slack.post は投稿せず、投稿内容だけを表示する。http は実際にリクエストする。
+              テスト実行は保存前の定義で動かす。slack.post は投稿せず、投稿内容だけを表示する。wait は待たない。http と llm は実際にリクエストする。
             </p>
           </div>
         </div>

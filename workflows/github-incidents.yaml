@@ -1,0 +1,42 @@
+id: github-incidents
+name: GitHub の障害まとめ
+description: /gh-incidents で未解決の障害を取ってきて、Claude に要約させて返す
+trigger:
+  type: command
+  command: /gh-incidents
+steps:
+  - id: fetch
+    type: http
+    url: https://www.githubstatus.com/api/v2/incidents/unresolved.json
+  - id: none
+    type: slack.post
+    if:
+      value: "{{ steps.fetch.body.incidents.0 }}"
+      exists: false
+    text: GitHub に未解決の障害は無い
+  - id: has-incidents
+    type: filter
+    condition:
+      value: "{{ steps.fetch.body.incidents.0 }}"
+      exists: true
+  - id: each
+    type: loop
+    items: "{{ steps.fetch.body.incidents }}"
+    steps:
+      - id: line
+        type: set
+        values:
+          name: "{{ item.name }}"
+          status: "{{ item.status }}"
+          impact: "{{ item.impact }}"
+          link: "{{ item.shortlink }}"
+  - id: summary
+    type: llm
+    system: Slack に投稿する短い報告を書く。前置きは書かない。
+    prompt: |
+      次の GitHub の未解決の障害を、日本語で 3 行以内にまとめて。
+      {{ steps.each | json }}
+    effort: low
+  - id: post
+    type: slack.post
+    text: "{{ steps.summary.text }}"

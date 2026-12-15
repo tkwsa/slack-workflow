@@ -1,6 +1,17 @@
 import { randomUUID } from "node:crypto";
-import type { JsonObject, JsonValue, Step, StepType, Workflow } from "./schema.ts";
-import { lookup, render } from "./template.ts";
+import { evaluate } from "./condition.ts";
+import {
+  type BasicStep,
+  type JsonObject,
+  type JsonValue,
+  type LlmEffort,
+  type LoopStep,
+  MAX_LOOP_ITEMS,
+  type Step,
+  type StepType,
+  type Workflow,
+} from "./schema.ts";
+import { lookup, render, resolve } from "./template.ts";
 
 export type RunMode = "live" | "test";
 export type RunSource = "slack" | "schedule" | "ui";
@@ -21,6 +32,36 @@ export const dryRunSlack: SlackPoster = {
   },
 };
 
+/** dry-run なら実際には待たない */
+export type Sleep = (ms: number) => Promise<{ dryRun?: true }>;
+
+const realSleep: Sleep = (ms) =>
+  new Promise((done) => {
+    setTimeout(() => done({}), ms);
+  });
+
+/** 待たずに終える。テスト実行で使う */
+export const dryRunSleep: Sleep = async () => ({ dryRun: true });
+
+export type LlmRequest = {
+  model: string;
+  system?: string;
+  prompt: string;
+  maxTokens: number;
+  effort?: LlmEffort;
+};
+
+export type LlmResponse = {
+  text: string;
+  model: string;
+  stopReason: string | null;
+  usage: { inputTokens: number; outputTokens: number };
+};
+
+export interface LlmClient {
+  complete(request: LlmRequest): Promise<LlmResponse>;
+}
+
 export type EngineDeps = {
   /** Slack 未設定なら null。そのとき slack.post は失敗する */
   slack: SlackPoster | null;
@@ -28,16 +69,24 @@ export type EngineDeps = {
   httpTimeoutMs?: number;
   /** テンプレートから `{{ env.NAME }}` で引ける値。実行結果には伏せ字で残す */
   env?: Record<string, string>;
+  /** 省略時は llm ステップが失敗する */
+  llm?: LlmClient;
+  /** 省略時は実際に待つ */
+  sleep?: Sleep;
 };
 
 export type StepResult = {
   id: string;
   type: StepType;
   status: StepStatus;
+  /** skipped の理由 */
+  reason?: string;
   input?: JsonObject;
   output?: JsonValue;
   error?: string;
   durationMs: number;
+  /** loop の、要素ごとのステップの結果 */
+  iterations?: { index: number; item: JsonValue; steps: StepResult[] }[];
 };
 
 export type RunResult = {
@@ -53,9 +102,12 @@ export type RunResult = {
   steps: StepResult[];
   /** 失敗したときの、失敗したステップと理由 */
   error?: { stepId: string; message: string };
+  /** filter で止まったときの、そのステップ */
+  stoppedBy?: string;
 };
 
-type StepOutcome = { input: JsonObject; output: JsonValue };
+/** stop が true なら、残りのステップを飛ばして（失敗ではなく）終える */
+type StepOutcome = { input: JsonObject; output: JsonValue; stop?: true };
 
 const DEFAULT_HTTP_TIMEOUT_MS = 10_000;
 
@@ -116,7 +168,11 @@ const redactor = (env: Record<string, string>): Redact => {
 const stringOrUndefined = (value: JsonValue | undefined): string | undefined =>
   typeof value === "string" && value !== "" ? value : undefined;
 
-const runStep = async (step: Step, context: JsonObject, deps: EngineDeps): Promise<StepOutcome> => {
+const runStep = async (
+  step: BasicStep,
+  context: JsonObject,
+  deps: EngineDeps,
+): Promise<StepOutcome> => {
   switch (step.type) {
     case "template": {
       const text = render(step.text, context);
@@ -166,13 +222,198 @@ const runStep = async (step: Step, context: JsonObject, deps: EngineDeps): Promi
       }
       return { input, output: await deps.slack.postMessage({ channel, text, threadTs }) };
     }
+    case "set": {
+      const output = resolve(step.values, context);
+      return { input: {}, output };
+    }
+    case "filter": {
+      const passed = evaluate(step.condition, context);
+      return passed
+        ? { input: {}, output: { passed } }
+        : { input: {}, output: { passed }, stop: true };
+    }
+    case "wait": {
+      const input: JsonObject = { seconds: step.seconds };
+      const { dryRun } = await (deps.sleep ?? realSleep)(step.seconds * 1000);
+      return {
+        input,
+        output: dryRun ? { waitedSeconds: 0, dryRun } : { waitedSeconds: step.seconds },
+      };
+    }
+    case "llm": {
+      const request: LlmRequest = {
+        model: step.model,
+        prompt: render(step.prompt, context),
+        maxTokens: step.maxTokens,
+      };
+      if (step.system !== undefined) request.system = render(step.system, context);
+      if (step.effort !== undefined) request.effort = step.effort;
+      const input: JsonObject = { ...request };
+      if (deps.llm === undefined) throw new StepError("LLM が未設定", input);
+      let response: LlmResponse;
+      try {
+        response = await deps.llm.complete(request);
+      } catch (caught) {
+        throw new StepError((caught as Error).message, input);
+      }
+      const output: JsonObject = { ...response, usage: { ...response.usage } };
+      if (response.stopReason === "refusal") {
+        throw new StepError("LLM が応答を断った（stop_reason: refusal）", input, output);
+      }
+      return { input, output };
+    }
   }
+};
+
+type Sequence = {
+  results: StepResult[];
+  error?: RunResult["error"];
+  /** filter で止まったステップ */
+  stoppedBy?: string;
+};
+
+type Runtime = { deps: EngineDeps; redact: Redact };
+
+const elapsed = (begin: number): number => Math.round(performance.now() - begin);
+
+const failedResult = (step: Step, caught: unknown, begin: number, redact: Redact): StepResult => {
+  const result: StepResult = {
+    id: step.id,
+    type: step.type,
+    status: "failed",
+    error: redact((caught as Error).message),
+    durationMs: elapsed(begin),
+  };
+  if (caught instanceof StepError) {
+    result.input = redact(caught.input);
+    if (caught.output !== undefined) result.output = redact(caught.output);
+  }
+  return result;
+};
+
+/**
+ * loop: 要素ごとに中のステップを順に実行する。中で filter が止めた要素は出力から外す。
+ * どれかの要素で失敗したら、その時点で loop ごと失敗にする。
+ */
+const runLoop = async (
+  step: LoopStep,
+  context: JsonObject,
+  outputs: JsonObject,
+  runtime: Runtime,
+): Promise<StepResult> => {
+  const begin = performance.now();
+  const items = resolve(step.items, context);
+  const input: JsonObject = { items };
+  const fail = (message: string): StepResult =>
+    failedResult(step, new StepError(message, input), begin, runtime.redact);
+  if (!Array.isArray(items)) return fail("items が配列にならない");
+  if (items.length > MAX_LOOP_ITEMS) {
+    return fail(`items が ${MAX_LOOP_ITEMS} 件を超える（${items.length} 件）`);
+  }
+
+  const iterations: NonNullable<StepResult["iterations"]> = [];
+  const output: JsonObject[] = [];
+  for (const [index, item] of items.entries()) {
+    // 要素ごとの出力は外のステップの出力に重ねて引けるようにし、要素が変わったら捨てる
+    const iterationOutputs: JsonObject = { ...outputs };
+    const iterationContext: JsonObject = { ...context, steps: iterationOutputs, item, index };
+    const sequence = await runSequence(step.steps, iterationContext, iterationOutputs, runtime);
+    iterations.push({ index, item: runtime.redact(item), steps: sequence.results });
+    if (sequence.error !== undefined) {
+      const result = fail(`${index} 件目の ${sequence.error.stepId}: ${sequence.error.message}`);
+      result.iterations = iterations;
+      return result;
+    }
+    if (sequence.stoppedBy === undefined) {
+      output.push(
+        Object.fromEntries(
+          step.steps.map((inner) => [inner.id, iterationOutputs[inner.id] ?? null]),
+        ),
+      );
+    }
+  }
+  outputs[step.id] = output;
+  return {
+    id: step.id,
+    type: step.type,
+    status: "succeeded",
+    input: runtime.redact(input),
+    output: runtime.redact(output),
+    durationMs: elapsed(begin),
+    iterations,
+  };
+};
+
+/**
+ * ステップを上から順に実行する。失敗したら残りは skipped にして終える。
+ * filter が偽になったら、残りは skipped にして（失敗ではなく）終える。
+ * 各ステップの生の出力は outputs に書き足し、後続のステップから引けるようにする。
+ */
+const runSequence = async (
+  steps: Step[],
+  context: JsonObject,
+  outputs: JsonObject,
+  runtime: Runtime,
+): Promise<Sequence> => {
+  const { deps, redact } = runtime;
+  const sequence: Sequence = { results: [] };
+  const skip = (step: Step, reason: string): void => {
+    sequence.results.push({
+      id: step.id,
+      type: step.type,
+      status: "skipped",
+      reason,
+      durationMs: 0,
+    });
+  };
+  const fail = (result: StepResult): void => {
+    sequence.results.push(result);
+    sequence.error = { stepId: result.id, message: result.error ?? "" };
+  };
+
+  for (const step of steps) {
+    if (sequence.error !== undefined) {
+      skip(step, "前のステップが失敗した");
+      continue;
+    }
+    if (sequence.stoppedBy !== undefined) {
+      skip(step, `${sequence.stoppedBy} で止まった`);
+      continue;
+    }
+    const begin = performance.now();
+    try {
+      if (step.if !== undefined && !evaluate(step.if, context)) {
+        skip(step, "if の条件を満たさない");
+        continue;
+      }
+      if (step.type === "loop") {
+        const result = await runLoop(step, context, outputs, runtime);
+        if (result.status === "failed") fail(result);
+        else sequence.results.push(result);
+        continue;
+      }
+      const { input, output, stop } = await runStep(step, context, deps);
+      // 後続のステップには生の値を渡し、結果に残すものだけ伏せ字にする
+      outputs[step.id] = output;
+      sequence.results.push({
+        id: step.id,
+        type: step.type,
+        status: "succeeded",
+        input: redact(input),
+        output: redact(output),
+        durationMs: elapsed(begin),
+      });
+      if (stop) sequence.stoppedBy = step.id;
+    } catch (caught) {
+      fail(failedResult(step, caught, begin, redact));
+    }
+  }
+  return sequence;
 };
 
 /**
  * ワークフローのステップを上から順に実行する。
- * あるステップが失敗したら、残りは skipped にして終える。
- * 投稿や HTTP をどう行うかは deps で決まる。options は結果に記録するだけ。
+ * 投稿や HTTP、待機、LLM をどう行うかは deps で決まる。options は結果に記録するだけ。
  */
 export const runWorkflow = async (
   workflow: Workflow,
@@ -181,47 +422,13 @@ export const runWorkflow = async (
   deps: EngineDeps,
 ): Promise<RunResult> => {
   const startedAt = new Date();
-  const stepOutputs: JsonObject = {};
+  const outputs: JsonObject = {};
   const env = deps.env ?? {};
-  const context: JsonObject = { trigger, steps: stepOutputs, env };
-  const redact = redactor(env);
-  const results: StepResult[] = [];
-  let error: RunResult["error"];
-
-  for (const step of workflow.steps) {
-    if (error !== undefined) {
-      results.push({ id: step.id, type: step.type, status: "skipped", durationMs: 0 });
-      continue;
-    }
-    const begin = performance.now();
-    try {
-      const { input, output } = await runStep(step, context, deps);
-      // 後続のステップには生の値を渡し、結果に残すものだけ伏せ字にする
-      stepOutputs[step.id] = output;
-      results.push({
-        id: step.id,
-        type: step.type,
-        status: "succeeded",
-        input: redact(input),
-        output: redact(output),
-        durationMs: Math.round(performance.now() - begin),
-      });
-    } catch (caught) {
-      error = { stepId: step.id, message: redact((caught as Error).message) };
-      const result: StepResult = {
-        id: step.id,
-        type: step.type,
-        status: "failed",
-        error: error.message,
-        durationMs: Math.round(performance.now() - begin),
-      };
-      if (caught instanceof StepError) {
-        result.input = redact(caught.input);
-        if (caught.output !== undefined) result.output = redact(caught.output);
-      }
-      results.push(result);
-    }
-  }
+  const context: JsonObject = { trigger, steps: outputs, env };
+  const sequence = await runSequence(workflow.steps, context, outputs, {
+    deps,
+    redact: redactor(env),
+  });
 
   const run: RunResult = {
     id: randomUUID(),
@@ -229,12 +436,13 @@ export const runWorkflow = async (
     workflowName: workflow.name,
     mode: options.mode,
     source: options.source,
-    status: error === undefined ? "succeeded" : "failed",
+    status: sequence.error === undefined ? "succeeded" : "failed",
     startedAt: startedAt.toISOString(),
     finishedAt: new Date().toISOString(),
     trigger,
-    steps: results,
+    steps: sequence.results,
   };
-  if (error !== undefined) run.error = error;
+  if (sequence.error !== undefined) run.error = sequence.error;
+  if (sequence.stoppedBy !== undefined) run.stoppedBy = sequence.stoppedBy;
   return run;
 };
