@@ -2,6 +2,7 @@ import { mkdir } from "node:fs/promises";
 import { resolve } from "node:path";
 import { serve } from "@hono/node-server";
 import { createAnthropicLlm } from "./llm/anthropic.ts";
+import { limitConcurrency } from "./llm/limit.ts";
 import { Scheduler } from "./scheduler.ts";
 import { createBoltApp, registerHandlers } from "./slack/bolt.ts";
 import { createUiApp } from "./ui/app.ts";
@@ -16,6 +17,17 @@ const HOST = process.env.HOST ?? "127.0.0.1";
 const WORKFLOWS_DIR = resolve(process.env.WORKFLOWS_DIR ?? "workflows");
 // ワークフローから引ける環境変数。Slack のトークンなどを引けないよう、接頭辞で絞る
 const WORKFLOW_ENV_PREFIX = "WF_";
+
+/** 未設定なら undefined（使う側の既定値になる）。正の整数でなければ起動を止める（上限の書き間違いで青天井にしない） */
+const positiveIntEnv = (name: string): number | undefined => {
+  const raw = process.env[name];
+  if (raw === undefined || raw === "") return undefined;
+  const value = Number(raw);
+  if (!Number.isInteger(value) || value <= 0) {
+    throw new Error(`${name} は正の整数にする（${raw}）`);
+  }
+  return value;
+};
 
 const botToken = process.env.SLACK_BOT_TOKEN ?? "";
 const appToken = process.env.SLACK_APP_TOKEN ?? "";
@@ -34,7 +46,8 @@ const engineDeps: EngineDeps = {
   slack: bolt?.poster ?? null,
   fetch,
   env: workflowEnv,
-  llm: createAnthropicLlm(),
+  llm: limitConcurrency(createAnthropicLlm(), positiveIntEnv("LLM_MAX_CONCURRENCY")),
+  llmMaxCallsPerRun: positiveIntEnv("LLM_MAX_CALLS_PER_RUN"),
 };
 const run = createRunner(engineDeps, history);
 

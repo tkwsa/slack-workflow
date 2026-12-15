@@ -49,6 +49,9 @@ export type LlmRequest = {
   prompt: string;
   maxTokens: number;
   effort?: LlmEffort;
+  /** 1 回の試行ごとのタイムアウト */
+  timeoutMs: number;
+  maxRetries: number;
 };
 
 export type LlmResponse = {
@@ -71,6 +74,8 @@ export type EngineDeps = {
   env?: Record<string, string>;
   /** 省略時は llm ステップが失敗する */
   llm?: LlmClient;
+  /** 1 回の実行で llm を呼べる回数（loop の中も数える）。省略時は DEFAULT_LLM_MAX_CALLS_PER_RUN */
+  llmMaxCallsPerRun?: number;
   /** 省略時は実際に待つ */
   sleep?: Sleep;
 };
@@ -110,6 +115,7 @@ export type RunResult = {
 type StepOutcome = { input: JsonObject; output: JsonValue; stop?: true };
 
 const DEFAULT_HTTP_TIMEOUT_MS = 10_000;
+const DEFAULT_LLM_MAX_CALLS_PER_RUN = 20;
 
 /** 入力や途中の出力を結果に残すための例外 */
 class StepError extends Error {
@@ -168,11 +174,19 @@ const redactor = (env: Record<string, string>): Redact => {
 const stringOrUndefined = (value: JsonValue | undefined): string | undefined =>
   typeof value === "string" && value !== "" ? value : undefined;
 
+type Runtime = {
+  deps: EngineDeps;
+  redact: Redact;
+  /** この実行で llm を呼んだ回数 */
+  llmCalls: number;
+};
+
 const runStep = async (
   step: BasicStep,
   context: JsonObject,
-  deps: EngineDeps,
+  runtime: Runtime,
 ): Promise<StepOutcome> => {
+  const { deps } = runtime;
   switch (step.type) {
     case "template": {
       const text = render(step.text, context);
@@ -245,11 +259,19 @@ const runStep = async (
         model: step.model,
         prompt: render(step.prompt, context),
         maxTokens: step.maxTokens,
+        timeoutMs: step.timeoutSeconds * 1000,
+        maxRetries: step.maxRetries,
       };
       if (step.system !== undefined) request.system = render(step.system, context);
       if (step.effort !== undefined) request.effort = step.effort;
       const input: JsonObject = { ...request };
       if (deps.llm === undefined) throw new StepError("LLM が未設定", input);
+      const maxCalls = deps.llmMaxCallsPerRun ?? DEFAULT_LLM_MAX_CALLS_PER_RUN;
+      if (runtime.llmCalls >= maxCalls) {
+        throw new StepError(`llm を呼べるのは 1 回の実行で ${maxCalls} 回まで`, input);
+      }
+      // 失敗した呼び出しも課金されうるので、呼ぶ前に数える
+      runtime.llmCalls += 1;
       let response: LlmResponse;
       try {
         response = await deps.llm.complete(request);
@@ -259,6 +281,10 @@ const runStep = async (
       const output: JsonObject = { ...response, usage: { ...response.usage } };
       if (response.stopReason === "refusal") {
         throw new StepError("LLM が応答を断った（stop_reason: refusal）", input, output);
+      }
+      // 途中で切れた返答を後続のステップ（Slack への投稿など）に流さない
+      if (response.stopReason === "max_tokens") {
+        throw new StepError("LLM の返答が maxTokens で切れた（maxTokens を増やす）", input, output);
       }
       return { input, output };
     }
@@ -271,8 +297,6 @@ type Sequence = {
   /** filter で止まったステップ */
   stoppedBy?: string;
 };
-
-type Runtime = { deps: EngineDeps; redact: Redact };
 
 const elapsed = (begin: number): number => Math.round(performance.now() - begin);
 
@@ -355,7 +379,7 @@ const runSequence = async (
   outputs: JsonObject,
   runtime: Runtime,
 ): Promise<Sequence> => {
-  const { deps, redact } = runtime;
+  const { redact } = runtime;
   const sequence: Sequence = { results: [] };
   const skip = (step: Step, reason: string): void => {
     sequence.results.push({
@@ -392,7 +416,7 @@ const runSequence = async (
         else sequence.results.push(result);
         continue;
       }
-      const { input, output, stop } = await runStep(step, context, deps);
+      const { input, output, stop } = await runStep(step, context, runtime);
       // 後続のステップには生の値を渡し、結果に残すものだけ伏せ字にする
       outputs[step.id] = output;
       sequence.results.push({
@@ -428,6 +452,7 @@ export const runWorkflow = async (
   const sequence = await runSequence(workflow.steps, context, outputs, {
     deps,
     redact: redactor(env),
+    llmCalls: 0,
   });
 
   const run: RunResult = {
