@@ -54,10 +54,67 @@ const triggerSchema = z.discriminatedUnion("type", [
 
 const idSchema = z.string().regex(ID_PATTERN, "英小文字・数字・ハイフンにする");
 
-const stepSchema = z.discriminatedUnion("type", [
-  z.object({ id: idSchema, type: z.literal("template"), text: z.string() }),
+const TEXT_OPERATORS = ["equals", "notEquals", "contains", "matches"] as const;
+const NUMBER_OPERATORS = ["gt", "gte", "lt", "lte"] as const;
+const COMPARISON_OPERATORS = [...TEXT_OPERATORS, ...NUMBER_OPERATORS, "exists"] as const;
+
+/** 読み込んだ後の比べ方。YAML の `equals: x` は `{ operator: "equals", operand: "x" }` になる */
+export type Comparison = { value: string } & (
+  | { operator: (typeof TEXT_OPERATORS)[number]; operand: string }
+  | { operator: (typeof NUMBER_OPERATORS)[number]; operand: number }
+  | { operator: "exists"; operand: boolean }
+);
+
+/** `value`（テンプレート）を 1 つの演算子で比べる。n8n の IF の 1 行に当たる */
+const comparisonSchema = z
+  .object({
+    value: z.string(),
+    equals: z.string().optional(),
+    notEquals: z.string().optional(),
+    contains: z.string().optional(),
+    matches: regExpPattern.optional(),
+    gt: z.number().optional(),
+    gte: z.number().optional(),
+    lt: z.number().optional(),
+    lte: z.number().optional(),
+    exists: z.boolean().optional(),
+  })
+  .strict()
+  .refine(
+    (comparison) => COMPARISON_OPERATORS.filter((op) => comparison[op] !== undefined).length === 1,
+    { message: `比べ方を 1 つだけ書く（${COMPARISON_OPERATORS.join(" / ")}）` },
+  )
+  .transform(({ value, ...operators }): Comparison => {
+    for (const operator of TEXT_OPERATORS) {
+      const operand = operators[operator];
+      if (operand !== undefined) return { value, operator, operand };
+    }
+    for (const operator of NUMBER_OPERATORS) {
+      const operand = operators[operator];
+      if (operand !== undefined) return { value, operator, operand };
+    }
+    // refine で 1 つだけあると確かめたので、残りは exists
+    return { value, operator: "exists", operand: operators.exists === true };
+  });
+
+const conditionSchema = z.union([
+  comparisonSchema,
+  z.object({ all: z.array(comparisonSchema).min(1) }).strict(),
+  z.object({ any: z.array(comparisonSchema).min(1) }).strict(),
+]);
+
+/** どのステップにも書ける項目。`if` が偽ならそのステップだけ飛ばす */
+const stepBase = { id: idSchema, if: conditionSchema.optional() };
+
+const MAX_WAIT_SECONDS = 3600;
+const MAX_LLM_TOKENS = 16_000;
+export const DEFAULT_LLM_MODEL = "claude-opus-5-5";
+export const MAX_LOOP_ITEMS = 100;
+
+const basicStepSchemas = [
+  z.object({ ...stepBase, type: z.literal("template"), text: z.string() }),
   z.object({
-    id: idSchema,
+    ...stepBase,
     type: z.literal("http"),
     url: z.string().min(1),
     method: z.enum(["GET", "POST", "PUT", "PATCH", "DELETE"]).default("GET"),
@@ -65,13 +122,42 @@ const stepSchema = z.discriminatedUnion("type", [
     body: z.string().optional(),
   }),
   z.object({
-    id: idSchema,
+    ...stepBase,
     type: z.literal("slack.post"),
     channel: z.string().optional(),
     text: z.string().min(1),
     thread: z.boolean().default(false),
   }),
-]);
+  z.object({ ...stepBase, type: z.literal("set"), values: z.record(z.string(), z.json()) }),
+  z.object({ ...stepBase, type: z.literal("filter"), condition: conditionSchema }),
+  z.object({
+    ...stepBase,
+    type: z.literal("wait"),
+    seconds: z.number().positive().max(MAX_WAIT_SECONDS),
+  }),
+  z.object({
+    ...stepBase,
+    type: z.literal("llm"),
+    prompt: z.string().min(1),
+    system: z.string().optional(),
+    model: z.string().min(1).default(DEFAULT_LLM_MODEL),
+    maxTokens: z.number().int().positive().max(MAX_LLM_TOKENS).default(4096),
+    effort: z.enum(["low", "medium", "high", "xhigh", "max"]).optional(),
+  }),
+] as const;
+
+const basicStepSchema = z.discriminatedUnion("type", basicStepSchemas);
+
+const loopStepSchema = z.object({
+  ...stepBase,
+  type: z.literal("loop"),
+  /** 配列になるテンプレート（`{{ steps.fetch.body.items }}` のように 1 つだけ書く） */
+  items: z.string().min(1),
+  /** 要素ごとに順に実行するステップ。入れ子の loop は書けない */
+  steps: z.array(basicStepSchema).min(1),
+});
+
+const stepSchema = z.discriminatedUnion("type", [...basicStepSchemas, loopStepSchema]);
 
 const workflowSchema = z
   .object({
@@ -82,16 +168,21 @@ const workflowSchema = z
     steps: z.array(stepSchema).min(1),
   })
   .superRefine((workflow, ctx) => {
+    // loop の中のステップも `steps.<id>` で引くので、全体で重複させない
     const seen = new Set<string>();
+    const check = (id: string, path: (string | number)[]): void => {
+      if (seen.has(id)) {
+        ctx.addIssue({ code: "custom", message: `ステップ id「${id}」が重複している`, path });
+      }
+      seen.add(id);
+    };
     workflow.steps.forEach((step, index) => {
-      if (seen.has(step.id)) {
-        ctx.addIssue({
-          code: "custom",
-          message: `ステップ id「${step.id}」が重複している`,
-          path: ["steps", index, "id"],
+      check(step.id, ["steps", index, "id"]);
+      if (step.type === "loop") {
+        step.steps.forEach((inner, innerIndex) => {
+          check(inner.id, ["steps", index, "steps", innerIndex, "id"]);
         });
       }
-      seen.add(step.id);
     });
   });
 
@@ -99,6 +190,10 @@ export type Workflow = z.infer<typeof workflowSchema>;
 export type Trigger = Workflow["trigger"];
 export type Step = Workflow["steps"][number];
 export type StepType = Step["type"];
+export type LoopStep = Extract<Step, { type: "loop" }>;
+export type BasicStep = Exclude<Step, LoopStep>;
+export type Condition = z.infer<typeof conditionSchema>;
+export type LlmEffort = NonNullable<Extract<BasicStep, { type: "llm" }>["effort"]>;
 
 export type ParseResult = { ok: true; workflow: Workflow } | { ok: false; errors: string[] };
 

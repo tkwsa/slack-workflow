@@ -1,4 +1,5 @@
 import type { EngineDeps, SlackMessage } from "../src/workflow/engine.ts";
+import { type ParseResult, parseWorkflow, type Workflow } from "../src/workflow/schema.ts";
 
 export type FakeRequest = { url: string; method: string; body: string | undefined };
 
@@ -29,3 +30,20 @@ export const fakeDeps = (
     },
   };
 };
+
+/** 定義を読み、不正なら例外にする */
+export const loadWorkflow = (source: string): Workflow => {
+  const result = parseWorkflow(source);
+  if (!result.ok) throw new Error(result.errors.join(", "));
+  return result.workflow;
+};
+
+/** steps だけを書いて、コマンドで起動するワークフローとして読む */
+export const parseSteps = (steps: string): ParseResult =>
+  parseWorkflow(`id: wf
+name: wf
+trigger:
+  type: command
+  command: /wf
+steps:
+${steps}`);
