@@ -1,6 +1,7 @@
 import { html } from "hono/html";
+import type { SkipCause } from "../workflow/engine.ts";
 
-type Html = ReturnType<typeof html>;
+export type Html = ReturnType<typeof html>;
 
 export type Locale = "ja" | "en";
 
@@ -22,6 +23,7 @@ export type Messages = {
   iterationIndex: (index: number) => string;
   runMode: (mode: "live" | "test") => string;
   stoppedBy: (stepId: string) => string;
+  skipCause: (cause: SkipCause) => string;
   triggerInput: string;
   stepHeaders: [string, string, string, string];
   noRuns: string;
@@ -66,6 +68,16 @@ const ja: Messages = {
   iterationIndex: (index) => `${index} 件目`,
   runMode: (mode) => (mode === "test" ? "テスト（Slack へは投稿しない）" : "本番"),
   stoppedBy: (stepId) => `${stepId} で止まった`,
+  skipCause: (cause) => {
+    switch (cause.kind) {
+      case "previous-failed":
+        return "前のステップが失敗した";
+      case "stopped":
+        return `${cause.by} で止まった`;
+      case "condition-false":
+        return "if の条件を満たさない";
+    }
+  },
   triggerInput: "トリガー入力",
   stepHeaders: ["ステップ", "状態", "時間", "入出力"],
   noRuns: "まだ実行していない",
@@ -122,6 +134,16 @@ const en: Messages = {
   iterationIndex: (index) => `Item ${index}`,
   runMode: (mode) => (mode === "test" ? "Test (not posted to Slack)" : "Live"),
   stoppedBy: (stepId) => `Stopped at ${stepId}`,
+  skipCause: (cause) => {
+    switch (cause.kind) {
+      case "previous-failed":
+        return "An earlier step failed";
+      case "stopped":
+        return `Stopped at ${cause.by}`;
+      case "condition-false":
+        return "The if condition is false";
+    }
+  },
   triggerInput: "Trigger input",
   stepHeaders: ["Step", "Status", "Time", "Input / output"],
   noRuns: "No runs yet",

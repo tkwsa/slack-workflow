@@ -3,9 +3,7 @@ import type { ScheduledJob } from "../scheduler.ts";
 import type { RunResult, StepResult } from "../workflow/engine.ts";
 import type { Comparison, Condition, Step, Trigger, Workflow } from "../workflow/schema.ts";
 import type { WorkflowEntry } from "../workflow/store.ts";
-import type { Messages } from "./messages.ts";
-
-type Html = ReturnType<typeof html>;
+import type { Html, Messages } from "./messages.ts";
 
 // 色は wanoiro（https://wanoiro.tkwsa.dev）から取る: 成功 asagiiro、失敗 hiiro、スキップ nezumiiro、ボタン akaneiro
 const STYLE = `
@@ -180,10 +178,13 @@ export const createViews = (t: Messages) => {
   const formatTime = (time: string | Date): string =>
     new Date(time).toLocaleString(t.dateLocale, { hour12: false });
 
+  const skipText = (step: StepResult): string | undefined =>
+    step.skip === undefined ? step.reason : t.skipCause(step.skip);
+
   const stepRow = (step: StepResult): Html => html`<tr>
     <td><strong>${step.id}</strong><br /><span class="badge">${step.type}</span></td>
     <td class="${step.status}">
-      ${step.status}${step.reason === undefined ? "" : html`<br /><span class="muted">${step.reason}</span>`}
+      ${step.status}${skipText(step) === undefined ? "" : html`<br /><span class="muted">${skipText(step)}</span>`}
     </td>
     <td>${step.durationMs} ms</td>
     <td>

@@ -52,6 +52,9 @@ describe("デモ", () => {
     const body = await response.text();
     assert.match(body, /Sample incident/);
     assert.match(body, /Simulated reply/);
+    // スキップの理由も英語で出る
+    assert.match(body, /The if condition is false/);
+    assert.doesNotMatch(body, /[\p{Script=Hiragana}\p{Script=Katakana}]/u);
     assert.match(body, /Test result/);
     assert.match(body, /&quot;dryRun&quot;: true/);
   });

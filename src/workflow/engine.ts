@@ -79,12 +79,29 @@ export type EngineDeps = {
   sleep?: Sleep;
 };
 
+/** skipped になった理由。画面はこれを各言語の文に直す */
+export type SkipCause =
+  { kind: "previous-failed" } | { kind: "stopped"; by: string } | { kind: "condition-false" };
+
+const describeSkip = (cause: SkipCause): string => {
+  switch (cause.kind) {
+    case "previous-failed":
+      return "前のステップが失敗した";
+    case "stopped":
+      return `${cause.by} で止まった`;
+    case "condition-false":
+      return "if の条件を満たさない";
+  }
+};
+
 export type StepResult = {
   id: string;
   type: StepType;
   status: StepStatus;
-  /** skipped の理由 */
+  /** skipped の理由（ログ向けの日本語の文） */
   reason?: string;
+  /** skipped の理由（画面で文言を選ぶため） */
+  skip?: SkipCause;
   input?: JsonObject;
   output?: JsonValue;
   error?: string;
@@ -383,12 +400,13 @@ const runSequence = async (
 ): Promise<Sequence> => {
   const { redact } = runtime;
   const sequence: Sequence = { results: [] };
-  const skip = (step: Step, reason: string): void => {
+  const skip = (step: Step, cause: SkipCause): void => {
     sequence.results.push({
       id: step.id,
       type: step.type,
       status: "skipped",
-      reason,
+      reason: describeSkip(cause),
+      skip: cause,
       durationMs: 0,
     });
   };
@@ -399,17 +417,17 @@ const runSequence = async (
 
   for (const step of steps) {
     if (sequence.error !== undefined) {
-      skip(step, "前のステップが失敗した");
+      skip(step, { kind: "previous-failed" });
       continue;
     }
     if (sequence.stoppedBy !== undefined) {
-      skip(step, `${sequence.stoppedBy} で止まった`);
+      skip(step, { kind: "stopped", by: sequence.stoppedBy });
       continue;
     }
     const begin = performance.now();
     try {
       if (step.if !== undefined && !evaluate(step.if, context)) {
-        skip(step, "if の条件を満たさない");
+        skip(step, { kind: "condition-false" });
         continue;
       }
       if (step.type === "loop") {
