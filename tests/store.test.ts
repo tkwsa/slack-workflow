@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { beforeEach, describe, it } from "node:test";
 import { WorkflowStore } from "../src/workflow/store.ts";
+import { directoryFiles } from "../src/workflow/store-fs.ts";
 
 const source = (id: string, name = id) => `id: ${id}
 name: ${name}
@@ -22,7 +23,7 @@ describe("WorkflowStore", () => {
 
   beforeEach(async () => {
     dir = await mkdtemp(join(tmpdir(), "tasuki-"));
-    store = new WorkflowStore(dir);
+    store = new WorkflowStore(directoryFiles(dir));
   });
 
   it("作成した定義を一覧と取得で読める", async () => {

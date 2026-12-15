@@ -1,5 +1,5 @@
 {
-  "files": { "includes": ["**", "!**/node_modules"] },
+  "files": { "includes": ["**", "!**/node_modules", "!**/site-dist"] },
   "formatter": { "indentStyle": "space", "lineWidth": 100 },
   "linter": {
     "rules": {

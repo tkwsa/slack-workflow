@@ -1,33 +1,58 @@
-import { access, readdir, readFile, writeFile } from "node:fs/promises";
-import { join } from "node:path";
 import { isWorkflowId, type ParseResult, parseWorkflow, type Workflow } from "./schema.ts";
-
-const EXTENSION = ".yaml";
 
 export type WorkflowEntry = { id: string; source: string } & ParseResult;
 
 type ChangeListener = () => void | Promise<void>;
 
-const hasCode = (error: Error, code: string): boolean =>
-  (error as NodeJS.ErrnoException).code === code;
+/** 定義の置き場所。ディスク（store-fs.ts）とメモリ（デモ用）がある */
+export interface WorkflowFiles {
+  /** エラー文で、定義の置き場所を指すときの言い方 */
+  describe(id: string): string;
+  ids(): Promise<string[]>;
+  /** 無ければ null */
+  read(id: string): Promise<string | null>;
+  /** 同じ id があれば書かずに false */
+  create(id: string, source: string): Promise<boolean>;
+  /** 無ければ書かずに false */
+  update(id: string, source: string): Promise<boolean>;
+}
 
-/**
- * `{dir}/{id}.yaml` をワークフロー定義として読み書きする。
- * 毎回ディスクから読むので、エディタで直接書き換えても画面には反映される。
- */
+/** メモリに定義を置く。ブラウザで動かすデモで使う */
+export const memoryFiles = (initial: Record<string, string>): WorkflowFiles => {
+  const sources = new Map(Object.entries(initial));
+  return {
+    describe: (id) => `置き場所の id「${id}」`,
+    async ids() {
+      return [...sources.keys()];
+    },
+    async read(id) {
+      return sources.get(id) ?? null;
+    },
+    async create(id, source) {
+      if (sources.has(id)) return false;
+      sources.set(id, source);
+      return true;
+    },
+    async update(id, source) {
+      if (!sources.has(id)) return false;
+      sources.set(id, source);
+      return true;
+    },
+  };
+};
+
+/** 定義を検証しながら読み書きする。置き場所は WorkflowFiles で差し替える */
 export class WorkflowStore {
-  readonly #dir: string;
+  readonly #files: WorkflowFiles;
   readonly #listeners: ChangeListener[] = [];
 
-  constructor(dir: string) {
-    this.#dir = dir;
+  constructor(files: WorkflowFiles) {
+    this.#files = files;
   }
 
   async list(): Promise<WorkflowEntry[]> {
-    const files = (await readdir(this.#dir)).filter((file) => file.endsWith(EXTENSION)).sort();
-    const entries = await Promise.all(
-      files.map((file) => this.get(file.slice(0, -EXTENSION.length))),
-    );
+    const ids = (await this.#files.ids()).sort();
+    const entries = await Promise.all(ids.map((id) => this.get(id)));
     return entries.filter((entry): entry is WorkflowEntry => entry !== null);
   }
 
@@ -38,13 +63,8 @@ export class WorkflowStore {
 
   async get(id: string): Promise<WorkflowEntry | null> {
     if (!isWorkflowId(id)) return null;
-    let source: string;
-    try {
-      source = await readFile(this.#path(id), "utf8");
-    } catch (error) {
-      if (hasCode(error as Error, "ENOENT")) return null;
-      throw error;
-    }
+    const source = await this.#files.read(id);
+    if (source === null) return null;
     const parsed = parseWorkflow(source);
     if (!parsed.ok) return { id, source, ok: false, errors: parsed.errors };
     if (parsed.workflow.id !== id) {
@@ -52,7 +72,7 @@ export class WorkflowStore {
         id,
         source,
         ok: false,
-        errors: [`id「${parsed.workflow.id}」がファイル名「${id}${EXTENSION}」と一致しない`],
+        errors: [`id「${parsed.workflow.id}」が${this.#files.describe(id)}と一致しない`],
       };
     }
     return { id, source, ok: true, workflow: parsed.workflow };
@@ -65,12 +85,9 @@ export class WorkflowStore {
     if (parsed.workflow.id !== id) {
       return { ok: false, errors: [`id は「${id}」から変えられない`] };
     }
-    try {
-      await access(this.#path(id));
-    } catch {
+    if (!(await this.#files.update(id, source))) {
       return { ok: false, errors: [`ワークフロー「${id}」が見つからない`] };
     }
-    await writeFile(this.#path(id), source, "utf8");
     await this.#notify();
     return parsed;
   }
@@ -80,13 +97,8 @@ export class WorkflowStore {
     const parsed = parseWorkflow(source);
     if (!parsed.ok) return parsed;
     const { id } = parsed.workflow;
-    try {
-      await writeFile(this.#path(id), source, { encoding: "utf8", flag: "wx" });
-    } catch (error) {
-      if (hasCode(error as Error, "EEXIST")) {
-        return { ok: false, errors: [`ワークフロー「${id}」はすでにある`] };
-      }
-      throw error;
+    if (!(await this.#files.create(id, source))) {
+      return { ok: false, errors: [`ワークフロー「${id}」はすでにある`] };
     }
     await this.#notify();
     return parsed;
@@ -94,10 +106,6 @@ export class WorkflowStore {
 
   onChange(listener: ChangeListener): void {
     this.#listeners.push(listener);
-  }
-
-  #path(id: string): string {
-    return join(this.#dir, `${id}${EXTENSION}`);
   }
 
   async #notify(): Promise<void> {

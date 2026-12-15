@@ -21,13 +21,16 @@ import {
   runPage,
 } from "./views.ts";
 
-export type UiDeps = {
+export type UiRoutesDeps = {
   store: WorkflowStore;
   history: RunHistory;
   run: Runner;
   jobs: () => ScheduledJob[];
   /** 画面を出す時点で Slack につながっているか（接続は画面の起動を待たずに進む） */
   slackConnected: () => boolean;
+};
+
+export type UiDeps = UiRoutesDeps & {
   /** 受け付ける Host（`127.0.0.1:3000` など） */
   allowedHosts: string[];
 };
@@ -74,14 +77,14 @@ const parsePayload = (payload: string): { ok: true; value: JsonObject | null } |
   return { ok: false };
 };
 
-/** ワークフローの一覧・閲覧・編集・テスト実行の画面 */
+/**
+ * サーバーで配る画面。認証なしのローカル画面なので、他サイトから定義を書き換えられないようにする。
+ * DNS リバインディング（攻撃者のドメインを 127.0.0.1 に向ける）では Origin も同一になり
+ * CSRF の判定をすり抜けるので、先に Host を許可リストで確かめる
+ */
 export const createUiApp = (deps: UiDeps): Hono => {
-  const { store, history } = deps;
   const allowedHosts = new Set(deps.allowedHosts);
   const app = new Hono();
-  // 認証なしのローカル画面なので、他サイトから定義を書き換えられないようにする。
-  // DNS リバインディング（攻撃者のドメインを 127.0.0.1 に向ける）では Origin も同一になり
-  // CSRF の判定をすり抜けるので、先に Host を許可リストで確かめる
   app.use(async (c, next) => {
     if (!allowedHosts.has(hostWithPort(new URL(c.req.url)))) {
       return c.text("Forbidden host", 403);
@@ -89,6 +92,17 @@ export const createUiApp = (deps: UiDeps): Hono => {
     await next();
   });
   app.use(csrf());
+  app.route("/", createUiRoutes(deps));
+  return app;
+};
+
+/**
+ * ワークフローの一覧・閲覧・編集・テスト実行の画面。Host と CSRF の確認は含まない。
+ * ネットワークに出すときは createUiApp を使う（ブラウザの中で動かすデモはこちらを直接使う）
+ */
+export const createUiRoutes = (deps: UiRoutesDeps): Hono => {
+  const { store, history } = deps;
+  const app = new Hono();
 
   const renderEditor = (
     c: Context,

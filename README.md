@@ -27,6 +27,17 @@ pnpm dev               # http://127.0.0.1:3000
 
 スラッシュコマンドは Slack 側にも登録が要る。ワークフローでコマンドを増やしたら、マニフェストにも足して App を更新する。
 
+### 紹介ページとデモ
+
+`site/` に紹介ページ（英語）を、`src/demo/` にブラウザだけで動くデモを置いている。デモは `workflows/*.yaml` を埋め込み、画面とエンジンをそのままブラウザで動かす。Slack への投稿・HTTP・LLM は作り物の返答にし、外には出ない。編集はメモリにだけ残り、再読み込みで元に戻る。
+
+```sh
+pnpm build:site   # site-dist/ に書き出す
+pnpm dev:site     # 書き出して http://127.0.0.1:8000 で配る（デモは /demo/）
+```
+
+Cloudflare Pages に置くときは、ビルドコマンドを `pnpm build:site`、出力先を `site-dist` にする。`/demo/` 以下の深いパスは `site/_redirects` でデモの入口に返す。
+
 ## ワークフローの書き方
 
 ```yaml

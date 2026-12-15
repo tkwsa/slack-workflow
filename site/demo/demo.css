@@ -1,0 +1,19 @@
+.demo-banner {
+  margin: -1rem -1rem 1rem;
+  padding: 0.5rem 1rem;
+  background: #c8323c;
+  color: #fff;
+  font:
+    0.85rem / 1.5 system-ui,
+    sans-serif;
+}
+.demo-banner a {
+  color: #fff;
+  margin-left: 0.5rem;
+}
+.demo-loading {
+  font:
+    1rem system-ui,
+    sans-serif;
+  padding: 2rem;
+}
