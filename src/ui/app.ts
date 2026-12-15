@@ -12,14 +12,8 @@ import {
 import type { WorkflowStore } from "../workflow/store.ts";
 import { isObject } from "../workflow/template.ts";
 import { sampleInput } from "../workflow/trigger-input.ts";
-import {
-  type EditorState,
-  editorPage,
-  formatJson,
-  indexPage,
-  notFoundPage,
-  runPage,
-} from "./views.ts";
+import { type Locale, MESSAGES } from "./messages.ts";
+import { createViews, type EditorState, formatJson } from "./views.ts";
 
 export type UiRoutesDeps = {
   store: WorkflowStore;
@@ -28,32 +22,16 @@ export type UiRoutesDeps = {
   jobs: () => ScheduledJob[];
   /** 画面を出す時点で Slack につながっているか（接続は画面の起動を待たずに進む） */
   slackConnected: () => boolean;
+  /** 画面の言語。省略時は日本語 */
+  locale?: Locale;
   /** 編集画面に出す、テスト実行で何が実際に起きるかの説明。省略時はサーバーでの動き */
   testRunNote?: string;
 };
-
-const TEST_RUN_NOTE =
-  "テスト実行は保存前の定義で動かす。slack.post は投稿せず、投稿内容だけを表示する。wait は待たない。http と llm は実際にリクエストする。";
 
 export type UiDeps = UiRoutesDeps & {
   /** 受け付ける Host（`127.0.0.1:3000` など） */
   allowedHosts: string[];
 };
-
-const NEW_WORKFLOW_SOURCE = `id: my-workflow
-name: 新しいワークフロー
-description: hello に返事をする
-trigger:
-  type: message
-  pattern: hello
-steps:
-  - id: reply
-    type: slack.post
-    text: "<@{{ trigger.user }}> こんにちは"
-    thread: true
-`;
-
-const NEW_WORKFLOW = parseWorkflow(NEW_WORKFLOW_SOURCE);
 
 const samplePayload = (workflow: Workflow | null): string =>
   workflow === null ? "" : formatJson(sampleInput(workflow.trigger));
@@ -107,6 +85,9 @@ export const createUiApp = (deps: UiDeps): Hono => {
  */
 export const createUiRoutes = (deps: UiRoutesDeps): Hono => {
   const { store, history } = deps;
+  const t = MESSAGES[deps.locale ?? "ja"];
+  const { indexPage, editorPage, runPage, notFoundPage } = createViews(t);
+  const newWorkflow = parseWorkflow(t.newWorkflowSource);
   const app = new Hono();
 
   const renderEditor = (
@@ -123,7 +104,7 @@ export const createUiRoutes = (deps: UiRoutesDeps): Hono => {
         state,
         runs: id === null ? [] : history.list(id),
         slackConnected: deps.slackConnected(),
-        testRunNote: deps.testRunNote ?? TEST_RUN_NOTE,
+        testRunNote: deps.testRunNote,
       }),
       status,
     );
@@ -137,13 +118,7 @@ export const createUiRoutes = (deps: UiRoutesDeps): Hono => {
     }
     const payload = parsePayload(form.payload);
     if (!payload.ok) {
-      return renderEditor(
-        c,
-        id,
-        parsed.workflow,
-        { ...form, errors: ["トリガー入力は JSON のオブジェクトにする"] },
-        422,
-      );
+      return renderEditor(c, id, parsed.workflow, { ...form, errors: [t.payloadNotObject] }, 422);
     }
     const trigger = payload.value ?? sampleInput(parsed.workflow.trigger);
     const run = await deps.run(parsed.workflow, trigger, { mode: "test", source: "ui" });
@@ -166,9 +141,9 @@ export const createUiRoutes = (deps: UiRoutesDeps): Hono => {
   );
 
   app.get("/new", (c) => {
-    const workflow = NEW_WORKFLOW.ok ? NEW_WORKFLOW.workflow : null;
+    const workflow = newWorkflow.ok ? newWorkflow.workflow : null;
     return renderEditor(c, null, workflow, {
-      source: NEW_WORKFLOW_SOURCE,
+      source: t.newWorkflowSource,
       payload: samplePayload(workflow),
     });
   });
@@ -190,7 +165,7 @@ export const createUiRoutes = (deps: UiRoutesDeps): Hono => {
       source: entry.source,
       payload: samplePayload(workflow),
       errors: entry.ok ? undefined : entry.errors,
-      notice: c.req.query("saved") === undefined ? undefined : "保存した",
+      notice: c.req.query("saved") === undefined ? undefined : t.saved,
     });
   });
 

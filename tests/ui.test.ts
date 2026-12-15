@@ -177,6 +177,26 @@ steps:
     assert.ok(run);
     const response = await app.request(`/runs/${run.id}`);
     assert.equal(response.status, 200);
-    assert.match(await response.text(), /&quot;dryRun&quot;: true|"dryRun": true/);
+    const body = await response.text();
+    assert.match(body, /&quot;dryRun&quot;: true|"dryRun": true/);
+    // 既定は日本語の画面
+    assert.match(body, /<html lang="ja">/);
+    assert.match(body, /<a href="\/workflows\/hello">Hello<\/a> の実行/);
+  });
+
+  it("見つからないときは日本語の 404 を出す", async () => {
+    const response = await app.request("/runs/none");
+    assert.equal(response.status, 404);
+    assert.match(await response.text(), /見つからない。<a href="\/">一覧へ戻る<\/a>/);
+  });
+
+  it("ワークフロー名は見出しでもエスケープする", async () => {
+    const source = hello.replace("name: Hello", 'name: "<script>x</script>"');
+    await post(app, "/workflows/hello/test", { source, payload: "" });
+    const run = history.list()[0];
+    assert.ok(run);
+    const body = await (await app.request(`/runs/${run.id}`)).text();
+    assert.doesNotMatch(body, /<script>x/);
+    assert.match(body, /&lt;script&gt;x/);
   });
 });

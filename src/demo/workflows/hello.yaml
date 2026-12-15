@@ -1,0 +1,11 @@
+id: hello
+name: Reply to hello
+description: When someone says hello in a channel, reply in the thread
+trigger:
+  type: message
+  pattern: "^[Hh]ello"
+steps:
+  - id: reply
+    type: slack.post
+    text: "Hi <@{{ trigger.user }}>"
+    thread: true

@@ -1,0 +1,42 @@
+id: github-incidents
+name: GitHub incident summary
+description: /gh-incidents fetches unresolved incidents and has Claude summarize them
+trigger:
+  type: command
+  command: /gh-incidents
+steps:
+  - id: fetch
+    type: http
+    url: https://www.githubstatus.com/api/v2/incidents/unresolved.json
+  - id: none
+    type: slack.post
+    if:
+      value: "{{ steps.fetch.body.incidents.0 }}"
+      exists: false
+    text: No unresolved incidents on GitHub
+  - id: has-incidents
+    type: filter
+    condition:
+      value: "{{ steps.fetch.body.incidents.0 }}"
+      exists: true
+  - id: each
+    type: loop
+    items: "{{ steps.fetch.body.incidents }}"
+    steps:
+      - id: line
+        type: set
+        values:
+          name: "{{ item.name }}"
+          status: "{{ item.status }}"
+          impact: "{{ item.impact }}"
+          link: "{{ item.shortlink }}"
+  - id: summary
+    type: llm
+    system: Write a short report to post in Slack. No preamble.
+    prompt: |
+      Summarize these unresolved GitHub incidents in three lines or fewer.
+      {{ steps.each | json }}
+    effort: low
+  - id: post
+    type: slack.post
+    text: "{{ steps.summary.text }}"

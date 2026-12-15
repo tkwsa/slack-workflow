@@ -1,6 +1,6 @@
 import { createDemoApp } from "./app.ts";
 
-/** ビルド時に workflows/*.yaml から埋め込む（id → YAML） */
+/** ビルド時に src/demo/workflows/*.yaml から埋め込む（id → YAML） */
 declare const DEMO_WORKFLOWS: Record<string, string>;
 
 // 画面の中のパスは URL のハッシュに置く（/demo/#/workflows/hello）。
