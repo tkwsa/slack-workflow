@@ -10,6 +10,7 @@ import type { EngineDeps } from "./workflow/engine.ts";
 import { RunHistory } from "./workflow/history.ts";
 import { createRunner } from "./workflow/runner.ts";
 import { WorkflowStore } from "./workflow/store.ts";
+import { directoryFiles } from "./workflow/store-fs.ts";
 
 const PORT = Number(process.env.PORT ?? "3000");
 // 画面に認証が無いので、既定では手元からしか開けないようにする
@@ -39,7 +40,7 @@ const workflowEnv = Object.fromEntries(
 );
 
 await mkdir(WORKFLOWS_DIR, { recursive: true });
-const store = new WorkflowStore(WORKFLOWS_DIR);
+const store = new WorkflowStore(directoryFiles(WORKFLOWS_DIR));
 const history = new RunHistory();
 const bolt = botToken !== "" && appToken !== "" ? createBoltApp({ botToken, appToken }) : null;
 const engineDeps: EngineDeps = {

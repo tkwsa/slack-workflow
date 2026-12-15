@@ -278,6 +278,8 @@ export const editorPage = (props: {
   state: EditorState;
   runs: RunResult[];
   slackConnected: boolean;
+  /** テスト実行で何が実際に起きるかの説明 */
+  testRunNote: string;
 }): Html => {
   const { id, workflow, state } = props;
   const base = id === null ? "/new" : `/workflows/${id}`;
@@ -303,9 +305,7 @@ export const editorPage = (props: {
           <div>
             <h2>テスト用のトリガー入力（JSON）</h2>
             <textarea name="payload" rows="12" spellcheck="false">${state.payload}</textarea>
-            <p class="muted">
-              テスト実行は保存前の定義で動かす。slack.post は投稿せず、投稿内容だけを表示する。wait は待たない。http と llm は実際にリクエストする。
-            </p>
+            <p class="muted">${props.testRunNote}</p>
           </div>
         </div>
         <div class="actions">

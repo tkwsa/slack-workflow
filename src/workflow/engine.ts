@@ -1,4 +1,3 @@
-import { randomUUID } from "node:crypto";
 import { evaluate } from "./condition.ts";
 import {
   type BasicStep,
@@ -459,7 +458,7 @@ export const runWorkflow = async (
   });
 
   const run: RunResult = {
-    id: randomUUID(),
+    id: crypto.randomUUID(),
     workflowId: workflow.id,
     workflowName: workflow.name,
     mode: options.mode,

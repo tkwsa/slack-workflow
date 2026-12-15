@@ -8,6 +8,7 @@ import { createUiApp } from "../src/ui/app.ts";
 import { RunHistory } from "../src/workflow/history.ts";
 import { createRunner } from "../src/workflow/runner.ts";
 import { WorkflowStore } from "../src/workflow/store.ts";
+import { directoryFiles } from "../src/workflow/store-fs.ts";
 import { fakeDeps } from "./helpers.ts";
 
 const ORIGIN = "http://localhost";
@@ -42,7 +43,7 @@ describe("UI", () => {
     history = new RunHistory();
     deps = fakeDeps();
     app = createUiApp({
-      store: new WorkflowStore(dir),
+      store: new WorkflowStore(directoryFiles(dir)),
       history,
       run: createRunner(deps, history),
       jobs: () => [],

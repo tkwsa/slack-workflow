@@ -1,0 +1,269 @@
+:root {
+  color-scheme: light dark;
+  --bg: #fbfaf8;
+  --fg: #1d1b19;
+  --muted: #6b655f;
+  --border: #e4dfd8;
+  --panel: #f3efe9;
+  --accent: #c8323c;
+  --accent-fg: #fff;
+  --code-bg: #1f1d1b;
+  --code-fg: #ece7e1;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #161514;
+    --fg: #ece7e1;
+    --muted: #a39b93;
+    --border: #34302c;
+    --panel: #1f1d1b;
+    --accent: #e0545d;
+    --code-bg: #0f0e0d;
+  }
+}
+* {
+  box-sizing: border-box;
+}
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--fg);
+  font:
+    16px / 1.65 system-ui,
+    -apple-system,
+    "Segoe UI",
+    sans-serif;
+}
+a {
+  color: inherit;
+}
+code,
+pre {
+  font-family: ui-monospace, "SFMono-Regular", Menlo, monospace;
+  font-size: 0.9em;
+}
+main,
+.top,
+footer {
+  max-width: 64rem;
+  margin: 0 auto;
+  padding: 0 1.25rem;
+}
+
+.top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  padding-top: 1rem;
+  padding-bottom: 1rem;
+}
+.brand {
+  font-weight: 700;
+  font-size: 1.2rem;
+  text-decoration: none;
+  border-left: 4px solid var(--accent);
+  padding-left: 0.5rem;
+}
+.top nav {
+  display: flex;
+  align-items: center;
+  gap: 1.25rem;
+  flex-wrap: wrap;
+}
+.top nav a:not(.button) {
+  text-decoration: none;
+  color: var(--muted);
+}
+.top nav a:not(.button):hover {
+  color: var(--fg);
+}
+
+.button {
+  display: inline-block;
+  padding: 0.7rem 1.3rem;
+  border-radius: 8px;
+  background: var(--accent);
+  color: var(--accent-fg);
+  text-decoration: none;
+  font-weight: 600;
+  border: 1px solid var(--accent);
+}
+.button:hover {
+  filter: brightness(1.08);
+}
+.button.ghost {
+  background: transparent;
+  color: var(--fg);
+  border-color: var(--border);
+}
+.button.small {
+  padding: 0.35rem 0.8rem;
+  font-size: 0.9rem;
+}
+
+.hero {
+  padding: 4rem 0 2.5rem;
+  max-width: 52rem;
+}
+.eyebrow {
+  color: var(--accent);
+  font-weight: 600;
+  margin: 0 0 0.5rem;
+}
+h1 {
+  font-size: clamp(1.9rem, 4vw, 2.8rem);
+  line-height: 1.2;
+  margin: 0 0 1.25rem;
+  letter-spacing: -0.01em;
+}
+.lead {
+  font-size: 1.15rem;
+  color: var(--muted);
+  margin: 0 0 1.75rem;
+}
+.cta {
+  display: flex;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+}
+.note {
+  color: var(--muted);
+  font-size: 0.9rem;
+  margin-top: 1rem;
+}
+
+.example {
+  display: grid;
+  grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+  gap: 1.5rem;
+  align-items: center;
+  padding: 1rem 0 3rem;
+}
+.code {
+  background: var(--code-bg);
+  color: var(--code-fg);
+  border-radius: 10px;
+  overflow: hidden;
+}
+.code-title {
+  font-size: 0.8rem;
+  color: #a39b93;
+  padding: 0.6rem 1rem;
+  border-bottom: 1px solid #34302c;
+}
+.code pre {
+  margin: 0;
+  padding: 1rem;
+  overflow-x: auto;
+}
+.code .k {
+  color: #f0a07a;
+}
+.code .s {
+  color: #a8d5a2;
+}
+.flow {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 0.75rem;
+}
+.flow li {
+  border: 1px solid var(--border);
+  background: var(--panel);
+  border-radius: 10px;
+  padding: 0.75rem 1rem;
+  position: relative;
+}
+.flow li + li::before {
+  content: "↓";
+  position: absolute;
+  top: -1.1rem;
+  left: 1.2rem;
+  color: var(--muted);
+  font-size: 0.85rem;
+}
+.tag {
+  display: inline-block;
+  font:
+    600 0.75rem ui-monospace,
+    monospace;
+  color: var(--accent);
+  margin-right: 0.6rem;
+}
+
+section {
+  padding: 2rem 0;
+}
+h2 {
+  font-size: 1.6rem;
+  margin: 0 0 1.25rem;
+}
+.cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr));
+  gap: 1rem;
+}
+.cards article {
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 1.1rem 1.25rem;
+  background: var(--panel);
+}
+.cards h3 {
+  margin: 0 0 0.4rem;
+  font-size: 1.05rem;
+}
+.cards p {
+  margin: 0;
+  color: var(--muted);
+}
+
+table {
+  border-collapse: collapse;
+  width: 100%;
+}
+th,
+td {
+  text-align: left;
+  padding: 0.55rem 0.75rem;
+  border-bottom: 1px solid var(--border);
+  vertical-align: top;
+}
+th {
+  color: var(--muted);
+  font-weight: 600;
+  font-size: 0.9rem;
+}
+td:first-child {
+  white-space: nowrap;
+  width: 9rem;
+}
+
+.shell {
+  background: var(--code-bg);
+  color: var(--code-fg);
+  border-radius: 10px;
+  padding: 1rem;
+  overflow-x: auto;
+}
+
+footer {
+  border-top: 1px solid var(--border);
+  margin-top: 2rem;
+  padding-top: 1rem;
+  padding-bottom: 2rem;
+  color: var(--muted);
+  font-size: 0.9rem;
+}
+
+@media (max-width: 720px) {
+  .example {
+    grid-template-columns: 1fr;
+  }
+  .top nav a:not(.button) {
+    display: none;
+  }
+}
