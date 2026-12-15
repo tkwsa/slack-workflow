@@ -1,6 +1,7 @@
 import { Cron } from "croner";
 import { parse as parseYaml } from "yaml";
-import { z } from "zod";
+// 名前空間で読むと、使わない部分（各言語のエラー文など）をデモのバンドルから落とせる
+import * as z from "zod";
 
 export type JsonValue = string | number | boolean | null | JsonValue[] | JsonObject;
 export type JsonObject = { [key: string]: JsonValue };

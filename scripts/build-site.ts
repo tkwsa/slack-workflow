@@ -1,23 +1,14 @@
 // LP（site/）とブラウザで動くデモ（src/demo/browser.ts）を site-dist/ に書き出す。
 // --serve を付けると、書き出したものを手元で配る（/demo 以下の深いパスもデモの入口に返す）
-import { cp, readdir, readFile, rm } from "node:fs/promises";
+import { cp, rm } from "node:fs/promises";
 import { join } from "node:path";
 import { type BuildOptions, build, context } from "esbuild";
+import { readAllFiles } from "../src/workflow/store.ts";
+import { directoryFiles } from "../src/workflow/store-fs.ts";
 
 const OUT = "site-dist";
-const WORKFLOWS = "workflows";
-const EXTENSION = ".yaml";
 
-const workflows = Object.fromEntries(
-  await Promise.all(
-    (await readdir(WORKFLOWS))
-      .filter((file) => file.endsWith(EXTENSION))
-      .map(async (file) => [
-        file.slice(0, -EXTENSION.length),
-        await readFile(join(WORKFLOWS, file), "utf8"),
-      ]),
-  ),
-);
+const workflows = await readAllFiles(directoryFiles("workflows"));
 
 await rm(OUT, { recursive: true, force: true });
 await cp("site", OUT, { recursive: true });
@@ -30,7 +21,8 @@ const options: BuildOptions = {
   platform: "browser",
   target: "es2023",
   minify: true,
-  sourcemap: true,
+  // 手元で配るときだけ付ける（公開するファイルを小さく保つ）
+  sourcemap: process.argv.includes("--serve"),
   define: { DEMO_WORKFLOWS: JSON.stringify(workflows) },
 };
 

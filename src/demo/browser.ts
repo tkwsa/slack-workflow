@@ -44,37 +44,41 @@ const render = (source: string): void => {
 };
 
 /**
- * 画面に依頼してその結果を描く。リダイレクトは辿り、辿った先の URL を履歴に残す。
+ * 画面に依頼してその結果を描き、push なら URL を履歴に足す。リダイレクトは辿り、辿った先を履歴に足す。
  * リダイレクトしない POST（テスト実行など）は、再読み込みで送り直さないよう URL を変えない。
  */
-const navigate = async (request: Request, history: "push" | "replace" | "keep"): Promise<void> => {
-  let url = new URL(request.url);
-  let response = await app.fetch(request);
-  for (let hop = 0; hop < MAX_REDIRECTS && response.status >= 300 && response.status < 400; hop++) {
-    url = new URL(response.headers.get("location") ?? "/", url);
-    response = await app.fetch(new Request(url));
-    history = history === "keep" ? "push" : history;
+const show = async (request: Request, push: boolean): Promise<void> => {
+  try {
+    let url = new URL(request.url);
+    let response = await app.fetch(request);
+    for (
+      let hop = 0;
+      hop < MAX_REDIRECTS && response.status >= 300 && response.status < 400;
+      hop++
+    ) {
+      url = new URL(response.headers.get("location") ?? "/", url);
+      response = await app.fetch(new Request(url));
+      push = true;
+    }
+    render(await response.text());
+    if (push) window.history.pushState(null, "", toBrowserPath(url));
+  } catch (error) {
+    render(`<!doctype html><title>Error</title><p>${String(error).replaceAll("<", "&lt;")}</p>`);
   }
-  render(await response.text());
-  if (history === "push") window.history.pushState(null, "", toBrowserPath(url));
-  if (history === "replace") window.history.replaceState(null, "", toBrowserPath(url));
 };
 
-const show = (request: Request, history: "push" | "replace" | "keep"): void => {
-  navigate(request, history).catch((error: unknown) => {
-    render(`<!doctype html><title>Error</title><p>${String(error).replaceAll("<", "&lt;")}</p>`);
-  });
-};
+const current = (): Request => new Request(toAppUrl(new URL(location.href)));
 
 document.addEventListener("click", (event) => {
   const link = (event.target as Element | null)?.closest("a");
   if (link === null || link === undefined) return;
-  if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey)
+  if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) {
     return;
+  }
   const url = new URL(link.href);
   if (url.origin !== location.origin || !url.pathname.startsWith(`${BASE}/`)) return;
   event.preventDefault();
-  show(new Request(toAppUrl(url)), "push");
+  void show(new Request(toAppUrl(url)), true);
 });
 
 document.addEventListener("submit", (event) => {
@@ -84,15 +88,14 @@ document.addEventListener("submit", (event) => {
   const url = new URL(action, location.href);
   if (!url.pathname.startsWith(`${BASE}/`)) return;
   event.preventDefault();
-  const body = new URLSearchParams();
-  for (const [key, value] of new FormData(form, submitter)) {
-    if (typeof value === "string") body.append(key, value);
-  }
-  show(new Request(toAppUrl(url), { method: "POST", body }), "keep");
+  // 画面のフォームにファイルの入力は無いので、値はすべて文字列
+  const fields = new FormData(form, submitter) as unknown as Record<string, string>;
+  void show(
+    new Request(toAppUrl(url), { method: "POST", body: new URLSearchParams(fields) }),
+    false,
+  );
 });
 
-window.addEventListener("popstate", () =>
-  show(new Request(toAppUrl(new URL(location.href))), "keep"),
-);
+window.addEventListener("popstate", () => void show(current(), false));
 
-show(new Request(toAppUrl(new URL(location.href))), "replace");
+void show(current(), false);

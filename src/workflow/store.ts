@@ -6,8 +6,6 @@ type ChangeListener = () => void | Promise<void>;
 
 /** 定義の置き場所。ディスク（store-fs.ts）とメモリ（デモ用）がある */
 export interface WorkflowFiles {
-  /** エラー文で、定義の置き場所を指すときの言い方 */
-  describe(id: string): string;
   ids(): Promise<string[]>;
   /** 無ければ null */
   read(id: string): Promise<string | null>;
@@ -21,7 +19,6 @@ export interface WorkflowFiles {
 export const memoryFiles = (initial: Record<string, string>): WorkflowFiles => {
   const sources = new Map(Object.entries(initial));
   return {
-    describe: (id) => `置き場所の id「${id}」`,
     async ids() {
       return [...sources.keys()];
     },
@@ -39,6 +36,16 @@ export const memoryFiles = (initial: Record<string, string>): WorkflowFiles => {
       return true;
     },
   };
+};
+
+/** 置き場所にある定義を id → YAML でまとめて読む（デモに埋め込むときに使う） */
+export const readAllFiles = async (files: WorkflowFiles): Promise<Record<string, string>> => {
+  const entries = await Promise.all(
+    (await files.ids()).map(async (id) => [id, await files.read(id)] as const),
+  );
+  return Object.fromEntries(
+    entries.flatMap(([id, source]) => (source === null ? [] : [[id, source]])),
+  );
 };
 
 /** 定義を検証しながら読み書きする。置き場所は WorkflowFiles で差し替える */
@@ -72,7 +79,7 @@ export class WorkflowStore {
         id,
         source,
         ok: false,
-        errors: [`id「${parsed.workflow.id}」が${this.#files.describe(id)}と一致しない`],
+        errors: [`id「${parsed.workflow.id}」がファイル名「${id}.yaml」と一致しない`],
       };
     }
     return { id, source, ok: true, workflow: parsed.workflow };

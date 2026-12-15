@@ -14,7 +14,6 @@ const hasCode = (error: unknown, code: string): boolean =>
 export const directoryFiles = (dir: string): WorkflowFiles => {
   const path = (id: string): string => join(dir, `${id}${EXTENSION}`);
   return {
-    describe: (id) => `ファイル名「${id}${EXTENSION}」`,
     async ids() {
       return (await readdir(dir))
         .filter((file) => file.endsWith(EXTENSION))

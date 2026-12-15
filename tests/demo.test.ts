@@ -1,22 +1,13 @@
 import assert from "node:assert/strict";
-import { readdir, readFile } from "node:fs/promises";
+import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { after, before, describe, it } from "node:test";
 import type { Hono } from "hono";
 import { createDemoApp } from "../src/demo/app.ts";
-import { memoryFiles, WorkflowStore } from "../src/workflow/store.ts";
+import { memoryFiles, readAllFiles, WorkflowStore } from "../src/workflow/store.ts";
+import { directoryFiles } from "../src/workflow/store-fs.ts";
 
 const WORKFLOWS = "workflows";
-
-/** ビルドと同じく、同梱のワークフローを id → YAML で読む */
-const bundledWorkflows = async (): Promise<Record<string, string>> => {
-  const files = (await readdir(WORKFLOWS)).filter((file) => file.endsWith(".yaml"));
-  return Object.fromEntries(
-    await Promise.all(
-      files.map(async (file) => [file.slice(0, -5), await readFile(join(WORKFLOWS, file), "utf8")]),
-    ),
-  );
-};
 
 const form = (fields: Record<string, string>) => ({
   method: "POST",
@@ -29,7 +20,8 @@ describe("デモ", () => {
   let sources: Record<string, string>;
 
   before(async () => {
-    sources = await bundledWorkflows();
+    // ビルドと同じ読み方で、同梱のワークフローを埋め込む
+    sources = await readAllFiles(directoryFiles(WORKFLOWS));
     ({ app, stop } = await createDemoApp(sources));
   });
   after(() => stop());
