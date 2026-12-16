@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import {
+  createBotRateLimit,
   isOwnPost,
   matchCommand,
   matchMention,
@@ -65,11 +66,19 @@ describe("match", () => {
     assert.equal(isOwnPost({ botId: "B-other" }, {}), true);
   });
 
+  it("bot の投稿での起動は、組ごとに window の間 max 回まで", () => {
+    const allow = createBotRateLimit({ max: 2, windowMs: 1000 });
+    assert.deepEqual(
+      [allow("a", 0), allow("a", 10), allow("a", 20), allow("b", 20), allow("a", 1005)],
+      [true, true, false, true, true],
+    );
+  });
+
   it("本文と添付の文をつなげて判定に使う", () => {
     assert.equal(
       messageText({
         text: "",
-        attachments: [{ pretext: "Alert", title: "CPU high", fallback: "CPU > 90%" }],
+        attachments: [{ pretext: "Alert", title: "CPU high", text: "", fallback: "CPU > 90%" }],
       }),
       "Alert\nCPU high\nCPU > 90%",
     );
