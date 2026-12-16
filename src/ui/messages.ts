@@ -36,6 +36,7 @@ export type Messages = {
   newWorkflow: string;
   readOnlyNote: string;
   readOnly: string;
+  testRunNoteReadOnly: string;
   workflowHeaders: [string, string, string, string];
   definitionError: (errors: string[]) => string;
   recentRuns: string;
@@ -94,8 +95,10 @@ const ja: Messages = {
   workflows: "ワークフロー",
   newWorkflow: "新しいワークフロー",
   readOnlyNote:
-    "読み取り専用の画面。定義の変更はリポジトリ（PR）で行う。テスト実行は保存されている定義で動かし、トリガー入力だけ変えられる。",
+    "読み取り専用の画面。定義の変更はリポジトリ（PR）で行う。テスト実行で変えられるのはトリガー入力だけ。",
   readOnly: "読み取り専用の画面では、定義を作成・保存できない",
+  testRunNoteReadOnly:
+    "テスト実行は保存されている定義で動かす。slack.post は投稿せず、投稿内容だけを表示する。wait は待たない。http と llm は実際にリクエストする。",
   workflowHeaders: ["id", "名前", "トリガー", "ステップ"],
   definitionError: (errors) => `定義エラー: ${errors.join(" / ")}`,
   recentRuns: "直近の実行",
@@ -166,8 +169,10 @@ const en: Messages = {
   workflows: "Workflows",
   newWorkflow: "New workflow",
   readOnlyNote:
-    "This UI is read-only. Change definitions in the repository (by pull request). Test runs use the saved definition; only the trigger input can be changed.",
+    "This UI is read-only. Change definitions in the repository (by pull request). Test runs can change only the trigger input.",
   readOnly: "Definitions can't be created or saved in the read-only UI",
+  testRunNoteReadOnly:
+    "Test runs use the saved definition. slack.post shows the message instead of posting it, and wait doesn't wait. http and llm make real requests.",
   workflowHeaders: ["id", "Name", "Trigger", "Steps"],
   definitionError: (errors) => `Invalid definition: ${errors.join(" / ")}`,
   recentRuns: "Recent runs",

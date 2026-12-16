@@ -239,6 +239,28 @@ describe("読み取り専用の UI", () => {
     assert.equal(await readFile(join(dir, "hello.yaml"), "utf8"), hello);
   });
 
+  it("新しい定義のテスト実行は断り、無い定義のテスト実行は 404 にする", async () => {
+    assert.equal((await post(app, "/new/test", { source: hello, payload: "" })).status, 403);
+    assert.equal(
+      (await post(app, "/workflows/nope/test", { source: hello, payload: "" })).status,
+      404,
+    );
+    assert.equal(deps.posted.length, 0);
+  });
+
+  it("保存されている定義が壊れていれば、テスト実行せずにエラーを出す", async () => {
+    await writeFile(join(dir, "other.yaml"), hello);
+    const response = await post(app, "/workflows/other/test", { source: hello, payload: "" });
+    assert.equal(response.status, 422);
+    assert.doesNotMatch(await response.text(), /テスト結果/);
+  });
+
+  it("テスト実行の説明は、保存されている定義で動かすことを言う", async () => {
+    const page = await (await app.request("/workflows/hello")).text();
+    assert.match(page, /保存されている定義で動かす/);
+    assert.doesNotMatch(page, /保存前の定義/);
+  });
+
   it("テスト実行は送られた定義ではなく、保存されている定義で動かす", async () => {
     const response = await post(app, "/workflows/hello/test", {
       source: hello.replace("hi ", "changed "),

@@ -350,7 +350,7 @@ export const createViews = (t: Messages, { readOnly = false }: { readOnly?: bool
             <div>
               <h2>${t.testInput}</h2>
               <textarea name="payload" rows="12" spellcheck="false">${state.payload}</textarea>
-              <p class="muted">${props.testRunNote ?? t.testRunNote}</p>
+              <p class="muted">${props.testRunNote ?? (readOnly ? t.testRunNoteReadOnly : t.testRunNote)}</p>
             </div>
           </div>
           <div class="actions">

@@ -122,6 +122,8 @@ export const createUiRoutes = (deps: UiRoutesDeps): Hono => {
       const entry = id === null ? null : await store.get(id);
       if (entry === null) return c.html(notFoundPage(deps.slackConnected()), 404);
       form.source = entry.source;
+      // 詳細画面と同じ判定にする（ファイル名と id が食い違う定義などは動かさない）
+      if (!entry.ok) return renderEditor(c, id, null, { ...form, errors: entry.errors }, 422);
     }
     const parsed = parseWorkflow(form.source);
     if (!parsed.ok) {
