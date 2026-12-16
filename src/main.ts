@@ -6,23 +6,22 @@ import {
   HOST,
   PORT,
   positiveIntEnv,
+  SHUTDOWN_GRACE_MS,
   WORKFLOWS_DIR,
   workflowEnv,
 } from "./env.ts";
 import { createAnthropicLlm } from "./llm/anthropic.ts";
 import { limitConcurrency } from "./llm/limit.ts";
 import { Scheduler, scheduleFromStore } from "./scheduler.ts";
-import { createBoltApp, registerHandlers } from "./slack/bolt.ts";
+import { createBoltApp } from "./slack/bolt.ts";
 import { slackConfigFromEnv } from "./slack/config.ts";
+import { registerHandlers } from "./slack/handlers.ts";
 import { createUiApp } from "./ui/app.ts";
 import type { EngineDeps } from "./workflow/engine.ts";
 import { RunHistory } from "./workflow/history.ts";
 import { createRunner, trackInFlight } from "./workflow/runner.ts";
 import { WorkflowStore } from "./workflow/store.ts";
 import { directoryFiles } from "./workflow/store-fs.ts";
-
-// 停止の合図から実行中のワークフローを待つ時間（Cloud Run は SIGTERM から 10 秒で強制終了する）
-const SHUTDOWN_GRACE_MS = 8000;
 
 const slackConfig = slackConfigFromEnv(process.env);
 
