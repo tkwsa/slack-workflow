@@ -2,7 +2,7 @@
 
 // 画面の中のパスは URL のハッシュに置く（/demo/#/workflows/hello）。
 // 配信側に「/demo 以下はすべて入口を返す」設定が要らず、深いリンクや再読み込みもそのまま効く
-export const ENTRY = "/demo/";
+const ENTRY = "/demo/";
 const BASE = `${ENTRY}#`;
 
 /** デモの中を指す URL（/demo/#/...）なら、画面の中のパスにする */

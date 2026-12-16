@@ -16,7 +16,11 @@ export class WorkflowStore {
 
   async list(): Promise<WorkflowEntry[]> {
     const ids = (await this.#files.ids()).sort();
-    const entries = await Promise.all(ids.map(this.get, this));
+    const entries = await Promise.all(
+      ids.map(function (this: WorkflowStore, id: string) {
+        return this.get(id);
+      }, this),
+    );
     return entries.filter(function (entry): entry is WorkflowEntry {
       return entry !== null;
     });
@@ -48,12 +52,8 @@ export class WorkflowStore {
       return { id, source, ok: false, errors: parsed.errors };
     }
     if (parsed.workflow.id !== id) {
-      return {
-        id,
-        source,
-        ok: false,
-        errors: [`id「${parsed.workflow.id}」がファイル名「${id}.yaml」と一致しない`],
-      };
+      const error = `id「${parsed.workflow.id}」がファイル名「${id}.yaml」と一致しない`;
+      return { id, source, ok: false, errors: [error] };
     }
     return { id, source, ok: true, workflow: parsed.workflow };
   }

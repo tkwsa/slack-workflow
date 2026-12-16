@@ -24,9 +24,16 @@ async function expandIncludes(page: string): Promise<string> {
       }),
     ),
   );
-  return page.replace(INCLUDE, function (_line, name: string) {
+  const expanded = page.replace(INCLUDE, function (_line, name: string) {
     return parts.get(name) ?? "";
   });
+  // 目印の書き間違いで節が黙って消えないよう、展開しきれなかった目印があれば止める
+  if (/<!--\s*include:/.test(expanded)) {
+    throw new Error(
+      "index.html に展開できない include の目印がある（<!-- include: name.html --> の 1 行で書く）",
+    );
+  }
+  return expanded;
 }
 
 // デモには英語の画面に合わせた英語のワークフローを埋め込む

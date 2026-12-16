@@ -86,5 +86,3 @@ export function createUiRoutes(deps: UiRoutesDeps): Hono {
 
   return app;
 }
-
-export type { UiRoutesDeps } from "./routes-deps.ts";
