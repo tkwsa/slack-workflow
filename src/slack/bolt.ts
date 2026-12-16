@@ -6,6 +6,15 @@ import type { WorkflowStore } from "../workflow/store.ts";
 import type { SlackConfig } from "./config.ts";
 import { matchCommand, matchMention, matchMessage, stripMention } from "./match.ts";
 
+/**
+ * 応答が遅れて Slack が送り直したイベントか。最初の配信は届いて動いているので、二重に動かさないよう捨てる。
+ * 接続エラーや 5xx での送り直し（起動中など）は最初の配信が届いていないので、捨てずに動かす
+ */
+export const isDuplicateDelivery = (
+  retryNum: number | undefined,
+  retryReason: string | undefined,
+): boolean => retryNum !== undefined && retryNum > 0 && retryReason === "http_timeout";
+
 export type BoltApp = {
   app: App;
   poster: SlackPoster;
@@ -58,9 +67,8 @@ export const createBoltApp = (config: SlackConfig): BoltApp => {
  * Slack は 3 秒以内の応答を求めるので、コマンドは先に ack してから実行する。
  */
 export const registerHandlers = (app: App, store: WorkflowStore, run: Runner): void => {
-  // ack が遅れて Slack が送り直したイベントは、同じワークフローを二重に動かさないよう捨てる
   app.use(async ({ context, next }) => {
-    if (context.retryNum !== undefined && context.retryNum > 0) return;
+    if (isDuplicateDelivery(context.retryNum, context.retryReason)) return;
     await next();
   });
 

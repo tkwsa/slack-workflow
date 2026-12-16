@@ -20,6 +20,34 @@ export type Runner = (
  * 実行して履歴に残し、結果をログに出す。
  * テスト実行では Slack と wait を dry-run に差し替える（http と llm は実際にリクエストする）。
  */
+/**
+ * 実行中のワークフローを数え、停止するときに終わるのを待てるようにする。
+ * drain は、すべて終わるか timeoutMs が過ぎたら返る
+ */
+export const trackInFlight = (
+  run: Runner,
+): { run: Runner; drain: (timeoutMs: number) => Promise<void> } => {
+  const running = new Set<Promise<RunResult>>();
+  return {
+    run: (workflow, trigger, options) => {
+      const promise = run(workflow, trigger, options);
+      running.add(promise);
+      const forget = () => running.delete(promise);
+      promise.then(forget, forget);
+      return promise;
+    },
+    drain: async (timeoutMs) => {
+      if (running.size === 0) return;
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      const timeout = new Promise<void>((done) => {
+        timer = setTimeout(done, timeoutMs);
+      });
+      await Promise.race([Promise.allSettled([...running]).then(() => undefined), timeout]);
+      clearTimeout(timer);
+    },
+  };
+};
+
 export const createRunner = (deps: EngineDeps, history: RunHistory): Runner => {
   const testDeps: EngineDeps = { ...deps, slack: dryRunSlack, sleep: dryRunSleep };
   return async (workflow, trigger, options) => {
