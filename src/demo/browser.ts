@@ -29,10 +29,13 @@ const render = (source: string): void => {
   const page = new DOMParser().parseFromString(source, "text/html");
   document.title = page.title;
   document.head.replaceChildren(...[...page.head.children].map((node) => document.adoptNode(node)));
-  const style = document.createElement("link");
-  style.rel = "stylesheet";
-  style.href = `${ENTRY}demo.css`;
-  document.head.append(style);
+  // 画面の STYLE を持たないページ（例外時や 404）でもテーマが外れないよう、/theme.css も足し直す
+  for (const href of ["/theme.css", `${ENTRY}demo.css`]) {
+    const style = document.createElement("link");
+    style.rel = "stylesheet";
+    style.href = href;
+    document.head.append(style);
+  }
   document.body.replaceWith(document.adoptNode(page.body));
   // 画面の中のリンクは / 始まりなので、新しいタブで開いても届くよう /demo/# を付ける
   for (const [selector, attribute] of [
