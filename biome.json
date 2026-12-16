@@ -1,6 +1,16 @@
 {
   "files": { "includes": ["**", "!**/node_modules", "!**/site-dist"] },
   "formatter": { "indentStyle": "space", "lineWidth": 100 },
+  "css": {
+    "formatter": { "enabled": true }
+  },
+  "html": {
+    "experimentalFullSupportEnabled": true,
+    "formatter": {
+      "enabled": true,
+      "indentScriptAndStyle": true
+    }
+  },
   "linter": {
     "rules": {
       "correctness": {

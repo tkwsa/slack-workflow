@@ -1,15 +1,15 @@
 <!doctype html>
 <html lang="en">
   <head>
-    <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>tasuki — Slack workflows as YAML you can see, edit and test</title>
     <meta
       name="description"
       content="tasuki runs Slack workflows defined in YAML, with a web UI to view, edit and test-run them. Try the in-browser demo."
-    />
-    <link rel="stylesheet" href="/theme.css" />
-    <link rel="stylesheet" href="/style.css" />
+    >
+    <link rel="stylesheet" href="/theme.css">
+    <link rel="stylesheet" href="/style.css">
   </head>
   <body>
     <header class="top">
@@ -25,10 +25,10 @@
     <main>
       <section class="hero">
         <p class="eyebrow">Slack workflows, passed along step by step</p>
-        <h1>Write Slack workflows as YAML.<br />See them, edit them, test them in the browser.</h1>
+        <h1>Write Slack workflows as YAML.<br>See them, edit them, test them in the browser.</h1>
         <p class="lead">
-          tasuki is a small workflow runner for Slack built on Bolt. Each workflow is one YAML
-          file: a trigger, then steps that hand their results to the next &mdash; like the
+          tasuki is a small workflow runner for Slack built on Bolt. Each workflow is one YAML file:
+          a trigger, then steps that hand their results to the next &mdash; like the
           <em>tasuki</em> sash that runners pass along in an ekiden relay.
         </p>
         <div class="cta">
@@ -36,8 +36,7 @@
           <a class="button ghost" href="https://github.com/tkwsa/tasuki">View on GitHub</a>
         </div>
         <p class="note">
-          The demo runs entirely in your browser: nothing is posted to Slack and no API is
-          called.
+          The demo runs entirely in your browser: nothing is posted to Slack and no API is called.
         </p>
       </section>
 
@@ -70,8 +69,8 @@
           <article>
             <h3>Triggers from Slack</h3>
             <p>
-              Slash commands, messages matching a pattern, mentions of the app, or a cron
-              schedule. Slack connects over Socket Mode, so no public URL is needed.
+              Slash commands, messages matching a pattern, mentions of the app, or a cron schedule.
+              Slack connects over Socket Mode, so no public URL is needed.
             </p>
           </article>
           <article>
@@ -86,14 +85,15 @@
             <h3>A UI to view, edit and test</h3>
             <p>
               See each workflow as a flow, edit the YAML, and test-run it with any input before
-              saving. Test runs never post to Slack, send only GET HTTP requests unless a step opts in, and show every step's input and output.
+              saving. Test runs never post to Slack, send only GET HTTP requests unless a step opts
+              in, and show every step's input and output.
             </p>
           </article>
           <article>
             <h3>Claude when you need it</h3>
             <p>
-              The <code>llm</code> step calls the Claude API, with limits on concurrency, calls
-              per run, timeouts and retries so costs stay predictable.
+              The <code>llm</code> step calls the Claude API, with limits on concurrency, calls per
+              run, timeouts and retries so costs stay predictable.
             </p>
           </article>
         </div>
@@ -109,18 +109,54 @@
             </tr>
           </thead>
           <tbody>
-            <tr><td><code>template</code></td><td>Render text from earlier values</td></tr>
-            <tr><td><code>http</code></td><td>Call an HTTP API; JSON responses become objects</td></tr>
-            <tr><td><code>slack.post</code></td><td>Post to a channel or reply in the thread</td></tr>
-            <tr><td><code>set</code></td><td>Build an object, keeping arrays and numbers as they are</td></tr>
-            <tr><td><code>filter</code></td><td>Stop the run quietly when a condition is false</td></tr>
-            <tr><td><code>loop</code></td><td>Run inner steps for each item of an array</td></tr>
-            <tr><td><code>wait</code></td><td>Pause for a number of seconds</td></tr>
-            <tr><td><code>llm</code></td><td>Ask Claude and use the reply in later steps</td></tr>
-            <tr><td><code>fail</code></td><td>Fail the run with a message, for example when a check does not hold</td></tr>
-            <tr><td><code>list</code></td><td>Remove duplicates, sort, limit and pluck values from an array</td></tr>
-            <tr><td><code>workflow</code></td><td>Call another workflow with an input and use its step outputs</td></tr>
-            <tr><td><code>datetime</code></td><td>Get the current or a given time in a time zone, shifted by days or hours</td></tr>
+            <tr>
+              <td><code>template</code></td>
+              <td>Render text from earlier values</td>
+            </tr>
+            <tr>
+              <td><code>http</code></td>
+              <td>Call an HTTP API; JSON responses become objects</td>
+            </tr>
+            <tr>
+              <td><code>slack.post</code></td>
+              <td>Post to a channel or reply in the thread</td>
+            </tr>
+            <tr>
+              <td><code>set</code></td>
+              <td>Build an object, keeping arrays and numbers as they are</td>
+            </tr>
+            <tr>
+              <td><code>filter</code></td>
+              <td>Stop the run quietly when a condition is false</td>
+            </tr>
+            <tr>
+              <td><code>loop</code></td>
+              <td>Run inner steps for each item of an array</td>
+            </tr>
+            <tr>
+              <td><code>wait</code></td>
+              <td>Pause for a number of seconds</td>
+            </tr>
+            <tr>
+              <td><code>llm</code></td>
+              <td>Ask Claude and use the reply in later steps</td>
+            </tr>
+            <tr>
+              <td><code>fail</code></td>
+              <td>Fail the run with a message, for example when a check does not hold</td>
+            </tr>
+            <tr>
+              <td><code>list</code></td>
+              <td>Remove duplicates, sort, limit and pluck values from an array</td>
+            </tr>
+            <tr>
+              <td><code>workflow</code></td>
+              <td>Call another workflow with an input and use its step outputs</td>
+            </tr>
+            <tr>
+              <td><code>datetime</code></td>
+              <td>Get the current or a given time in a time zone, shifted by days or hours</td>
+            </tr>
           </tbody>
         </table>
       </section>
@@ -141,7 +177,10 @@ pnpm dev   # http://127.0.0.1:3000</code></pre>
     </main>
 
     <footer>
-      <p>tasuki is an experimental prototype, MIT licensed. &middot; <a href="https://tkwsa.dev">tkwsa.dev</a></p>
+      <p>
+        tasuki is an experimental prototype, MIT licensed. &middot;
+        <a href="https://tkwsa.dev">tkwsa.dev</a>
+      </p>
     </footer>
   </body>
 </html>
