@@ -26,6 +26,7 @@ export type Messages = {
   listItem: string;
   runMode: (mode: "live" | "test") => string;
   stoppedBy: (stepId: string) => string;
+  onError: string;
   skipCause: (cause: SkipCause) => string;
   triggerInput: string;
   stepHeaders: [string, string, string, string];
@@ -75,8 +76,10 @@ const ja: Messages = {
   calls: (count) => `呼んだワークフローの結果（${count} ステップ）`,
   now: "（今）",
   listItem: "（要素そのもの）",
-  runMode: (mode) => (mode === "test" ? "テスト（Slack へは投稿しない）" : "本番"),
+  runMode: (mode) =>
+    mode === "test" ? "テスト（Slack へ投稿せず、GET 以外の http は送らない）" : "本番",
   stoppedBy: (stepId) => `${stepId} で止まった`,
+  onError: "失敗したとき（onError）",
   skipCause: (cause) => {
     switch (cause.kind) {
       case "previous-failed":
@@ -98,14 +101,14 @@ const ja: Messages = {
     "読み取り専用の画面。定義の変更はリポジトリ（PR）で行う。テスト実行で変えられるのはトリガー入力だけ。",
   readOnly: "読み取り専用の画面では、定義を作成・保存できない",
   testRunNoteReadOnly:
-    "テスト実行は保存されている定義で動かす。slack.post は投稿せず、投稿内容だけを表示する。wait は待たない。http と llm は実際にリクエストする。",
+    "テスト実行は保存されている定義で動かす。slack.post は投稿せず、投稿内容だけを表示する。wait は待たない。http は GET だけ送り、ほかは送らない（sendInTest: true のステップは送る）。送らなかった http の出力は中身が空なので、それを読む後ろのステップは本番と違う結果になりうる。llm は実際にリクエストする。",
   workflowHeaders: ["id", "名前", "トリガー", "ステップ"],
   definitionError: (errors) => `定義エラー: ${errors.join(" / ")}`,
   recentRuns: "直近の実行",
   definition: "定義（YAML）",
   testInput: "テスト用のトリガー入力（JSON）",
   testRunNote:
-    "テスト実行は保存前の定義で動かす。slack.post は投稿せず、投稿内容だけを表示する。wait は待たない。http と llm は実際にリクエストする。",
+    "テスト実行は保存前の定義で動かす。slack.post は投稿せず、投稿内容だけを表示する。wait は待たない。http は GET だけ送り、ほかは送らない（sendInTest: true のステップは送る）。送らなかった http の出力は中身が空なので、それを読む後ろのステップは本番と違う結果になりうる。llm は実際にリクエストする。",
   create: "作成",
   save: "保存",
   testRun: "テスト実行",
@@ -149,8 +152,9 @@ const en: Messages = {
   calls: (count) => `Results of the called workflow (${count} steps)`,
   now: "(now)",
   listItem: "(the item itself)",
-  runMode: (mode) => (mode === "test" ? "Test (not posted to Slack)" : "Live"),
+  runMode: (mode) => (mode === "test" ? "Test (no Slack posts, only GET http requests)" : "Live"),
   stoppedBy: (stepId) => `Stopped at ${stepId}`,
+  onError: "When a step fails (onError)",
   skipCause: (cause) => {
     switch (cause.kind) {
       case "previous-failed":
@@ -172,14 +176,14 @@ const en: Messages = {
     "This UI is read-only. Change definitions in the repository (by pull request). Test runs can change only the trigger input.",
   readOnly: "Definitions can't be created or saved in the read-only UI",
   testRunNoteReadOnly:
-    "Test runs use the saved definition. slack.post shows the message instead of posting it, and wait doesn't wait. http and llm make real requests.",
+    "Test runs use the saved definition. slack.post shows the message instead of posting it, and wait doesn't wait. http sends only GET requests unless a step sets sendInTest: true; steps that read an unsent request get an empty result, so they may behave differently than in a live run. llm makes real requests.",
   workflowHeaders: ["id", "Name", "Trigger", "Steps"],
   definitionError: (errors) => `Invalid definition: ${errors.join(" / ")}`,
   recentRuns: "Recent runs",
   definition: "Definition (YAML)",
   testInput: "Trigger input for test runs (JSON)",
   testRunNote:
-    "Test runs use the unsaved definition. slack.post shows the message instead of posting it, and wait doesn't wait. http and llm make real requests.",
+    "Test runs use the unsaved definition. slack.post shows the message instead of posting it, and wait doesn't wait. http sends only GET requests unless a step sets sendInTest: true; steps that read an unsent request get an empty result, so they may behave differently than in a live run. llm makes real requests.",
   create: "Create",
   save: "Save",
   testRun: "Test run",

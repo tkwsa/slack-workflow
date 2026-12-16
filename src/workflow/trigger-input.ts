@@ -10,6 +10,7 @@ export const scheduleInput = (trigger: ScheduleTrigger, now: Date = new Date()):
 
 const SAMPLE_USER = "U0123456789";
 const SAMPLE_CHANNEL = "C0123456789";
+const SAMPLE_BOT = "B0123456789";
 
 /**
  * 画面からテスト実行するときの、トリガーごとのサンプル入力。
@@ -26,6 +27,8 @@ export const sampleInput = (trigger: Trigger, now: Date = new Date()): JsonObjec
         channel: SAMPLE_CHANNEL,
         text: "hello",
         ts: (now.getTime() / 1000).toFixed(6),
+        // bot の投稿でも起動するトリガーなら、bot の投稿として試せる形にする
+        ...(trigger.bots ? { bot: SAMPLE_BOT } : {}),
       };
     case "schedule":
       return scheduleInput(trigger, now);
