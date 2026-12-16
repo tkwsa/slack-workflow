@@ -1,50 +1,9 @@
-/* 色はすべて wanoiro（https://wanoiro.tkwsa.dev）から取る */
-:root {
-  color-scheme: light dark;
-  --akaneiro: #b7282e;
-  --momoiro: #f09199;
-  --tokiiro: #f4b3c2;
-  --wakakusairo: #c3d825;
-  --kinari: #fbfaf5;
-  --gofuniro: #fffffc;
-  --sakurairo: #fef4f4;
-  --shikkoku: #0d0015;
-  --tetsukon: #17184b;
-  --sumiiro: #595857;
-  --nezumiiro: #949495;
-
-  --bg: var(--kinari);
-  --fg: var(--shikkoku);
-  --muted: var(--sumiiro);
-  --border: #9494954d; /* nezumiiro 30% */
-  --panel: var(--sakurairo);
-  /* 文字と線のアクセント（襷の茜色） */
-  --accent: var(--akaneiro);
-  /* ボタンの地はどちらのテーマでも茜色 */
-  --button-bg: var(--akaneiro);
-  --button-fg: var(--gofuniro);
-  --code-bg: var(--tetsukon);
-  --code-fg: var(--kinari);
-  --code-muted: var(--nezumiiro);
-  --code-key: var(--tokiiro);
-  --code-string: var(--wakakusairo);
-}
-@media (prefers-color-scheme: dark) {
-  :root {
-    --bg: var(--shikkoku);
-    --fg: var(--kinari);
-    --muted: var(--nezumiiro);
-    --panel: var(--tetsukon);
-    --accent: var(--momoiro);
-  }
-}
+/* 色は wanoiro のテーマのトークン（--wanoiro-*）で塗る。トークンはビルド時に /theme.css へ書き出す（src/ui/theme.ts） */
 * {
   box-sizing: border-box;
 }
 body {
   margin: 0;
-  background: var(--bg);
-  color: var(--fg);
   font:
     16px / 1.65 system-ui,
     -apple-system,
@@ -79,7 +38,7 @@ footer {
   font-weight: 700;
   font-size: 1.2rem;
   text-decoration: none;
-  border-left: 4px solid var(--accent);
+  border-left: 4px solid var(--wanoiro-accent);
   padding-left: 0.5rem;
 }
 .top nav {
@@ -90,29 +49,29 @@ footer {
 }
 .top nav a:not(.button) {
   text-decoration: none;
-  color: var(--muted);
+  color: var(--wanoiro-muted);
 }
 .top nav a:not(.button):hover {
-  color: var(--fg);
+  color: var(--wanoiro-foreground);
 }
 
 .button {
   display: inline-block;
   padding: 0.7rem 1.3rem;
   border-radius: 8px;
-  background: var(--button-bg);
-  color: var(--button-fg);
+  background: var(--wanoiro-accent);
+  color: var(--wanoiro-on-accent);
   text-decoration: none;
   font-weight: 600;
-  border: 1px solid var(--button-bg);
+  border: 1px solid var(--wanoiro-accent);
 }
 .button:hover {
   filter: brightness(1.08);
 }
 .button.ghost {
   background: transparent;
-  color: var(--fg);
-  border-color: var(--border);
+  color: var(--wanoiro-foreground);
+  border-color: var(--wanoiro-border);
 }
 .button.small {
   padding: 0.35rem 0.8rem;
@@ -124,7 +83,7 @@ footer {
   max-width: 52rem;
 }
 .eyebrow {
-  color: var(--accent);
+  color: var(--wanoiro-accent);
   font-weight: 600;
   margin: 0 0 0.5rem;
 }
@@ -136,7 +95,7 @@ h1 {
 }
 .lead {
   font-size: 1.15rem;
-  color: var(--muted);
+  color: var(--wanoiro-muted);
   margin: 0 0 1.75rem;
 }
 .cta {
@@ -145,7 +104,7 @@ h1 {
   flex-wrap: wrap;
 }
 .note {
-  color: var(--muted);
+  color: var(--wanoiro-muted);
   font-size: 0.9rem;
   margin-top: 1rem;
 }
@@ -158,16 +117,16 @@ h1 {
   padding: 1rem 0 3rem;
 }
 .code {
-  background: var(--code-bg);
-  color: var(--code-fg);
+  background: var(--wanoiro-surface);
+  color: var(--wanoiro-foreground);
   border-radius: 10px;
   overflow: hidden;
 }
 .code-title {
   font-size: 0.8rem;
-  color: var(--code-muted);
+  color: var(--wanoiro-comment);
   padding: 0.6rem 1rem;
-  border-bottom: 1px solid #9494954d;
+  border-bottom: 1px solid var(--wanoiro-border);
 }
 .code pre {
   margin: 0;
@@ -175,10 +134,10 @@ h1 {
   overflow-x: auto;
 }
 .code .k {
-  color: var(--code-key);
+  color: var(--wanoiro-keyword);
 }
 .code .s {
-  color: var(--code-string);
+  color: var(--wanoiro-string);
 }
 .flow {
   list-style: none;
@@ -188,8 +147,8 @@ h1 {
   gap: 0.75rem;
 }
 .flow li {
-  border: 1px solid var(--border);
-  background: var(--panel);
+  border: 1px solid var(--wanoiro-border);
+  background: var(--wanoiro-surface);
   border-radius: 10px;
   padding: 0.75rem 1rem;
   position: relative;
@@ -199,7 +158,7 @@ h1 {
   position: absolute;
   top: -1.1rem;
   left: 1.2rem;
-  color: var(--muted);
+  color: var(--wanoiro-muted);
   font-size: 0.85rem;
 }
 .tag {
@@ -207,7 +166,7 @@ h1 {
   font:
     600 0.75rem ui-monospace,
     monospace;
-  color: var(--accent);
+  color: var(--wanoiro-accent);
   margin-right: 0.6rem;
 }
 
@@ -224,10 +183,10 @@ h2 {
   gap: 1rem;
 }
 .cards article {
-  border: 1px solid var(--border);
+  border: 1px solid var(--wanoiro-border);
   border-radius: 10px;
   padding: 1.1rem 1.25rem;
-  background: var(--panel);
+  background: var(--wanoiro-surface);
 }
 .cards h3 {
   margin: 0 0 0.4rem;
@@ -235,7 +194,7 @@ h2 {
 }
 .cards p {
   margin: 0;
-  color: var(--muted);
+  color: var(--wanoiro-muted);
 }
 
 table {
@@ -246,11 +205,11 @@ th,
 td {
   text-align: left;
   padding: 0.55rem 0.75rem;
-  border-bottom: 1px solid var(--border);
+  border-bottom: 1px solid var(--wanoiro-border);
   vertical-align: top;
 }
 th {
-  color: var(--muted);
+  color: var(--wanoiro-muted);
   font-weight: 600;
   font-size: 0.9rem;
 }
@@ -260,19 +219,19 @@ td:first-child {
 }
 
 .shell {
-  background: var(--code-bg);
-  color: var(--code-fg);
+  background: var(--wanoiro-surface);
+  color: var(--wanoiro-foreground);
   border-radius: 10px;
   padding: 1rem;
   overflow-x: auto;
 }
 
 footer {
-  border-top: 1px solid var(--border);
+  border-top: 1px solid var(--wanoiro-border);
   margin-top: 2rem;
   padding-top: 1rem;
   padding-bottom: 2rem;
-  color: var(--muted);
+  color: var(--wanoiro-muted);
   font-size: 0.9rem;
 }
 

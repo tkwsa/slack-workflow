@@ -200,6 +200,9 @@ importers:
       hono:
         specifier: ^5.0.2
         version: 5.0.2
+      wanoiro:
+        specifier: ^0.3.0
+        version: 0.3.0
       yaml:
         specifier: ^2.9.1
         version: 2.9.1
@@ -1028,6 +1031,10 @@ packages:
     resolution: {integrity: sha512-BNGbWLfd0eUPabhkXUVm0j8uuvREyTh5ovRa/dyow/BqAbZJyC+5fU+IzQOzmAKzYqYRAISoRhdQr3eIZ/PXqg==}
     engines: {node: '>= 0.8'}
 
+  wanoiro@0.3.0:
+    resolution: {integrity: sha512-+w4O3VVVeOKSm04bMhpV4+2TK2pmdAPmN+CdAjvrzOYEMyQx4Txoeomhu38Ru6sGkKjABQP+wHXsox495v1YYQ==}
+    engines: {node: '>=18'}
+
   wrappy@1.0.2:
     resolution: {integrity: sha512-l4Sp/DRseor9wL6EvV2+TuQn63dMkPjZ/sp9XkghTEbV9KlPS1xUsZ3u7/IQO4wxtcFB4bgpQPRcR3QCvezPcQ==}
 
@@ -1779,6 +1786,8 @@ snapshots:
   unpipe@1.0.0: {}
 
   vary@1.1.2: {}
+
+  wanoiro@0.3.0: {}
 
   wrappy@1.0.2: {}
 
