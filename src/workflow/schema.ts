@@ -260,7 +260,10 @@ export type Step = Workflow["steps"][number];
 export type StepType = Step["type"];
 export type LoopStep = Extract<Step, { type: "loop" }>;
 export type WorkflowStep = Extract<Step, { type: "workflow" }>;
+/** loop の中に書けるステップ */
 export type BasicStep = Exclude<Step, LoopStep>;
+/** ほかのステップを中に持たず、それだけで動くステップ */
+export type LeafStep = Exclude<BasicStep, WorkflowStep>;
 export type Condition = z.infer<typeof conditionSchema>;
 export type LlmEffort = NonNullable<Extract<BasicStep, { type: "llm" }>["effort"]>;
 

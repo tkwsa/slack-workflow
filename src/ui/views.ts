@@ -48,6 +48,10 @@ type Field = [string, string];
 
 export const formatJson = (value: unknown): string => JSON.stringify(value, null, 2);
 
+/** 値があるときだけ項目にする */
+const opt = (key: string, value: string | undefined): Field[] =>
+  value === undefined ? [] : [[key, value]];
+
 export type EditorState = {
   source: string;
   payload: string;
@@ -104,15 +108,12 @@ export const createViews = (t: Messages) => {
       case "template":
         return [["text", step.text]];
       case "http":
-        return [
-          ["request", `${step.method} ${step.url}`],
-          ...(step.body === undefined ? [] : [["body", step.body] as Field]),
-        ];
+        return [["request", `${step.method} ${step.url}`], ...opt("body", step.body)];
       case "slack.post":
         return [
           ["channel", step.channel ?? t.triggerChannel],
           ["text", step.text],
-          ...(step.thread ? [["thread", t.replyInThread] as Field] : []),
+          ...opt("thread", step.thread ? t.replyInThread : undefined),
         ];
       case "set":
         return [["values", formatJson(step.values)]];
@@ -123,43 +124,41 @@ export const createViews = (t: Messages) => {
       case "list":
         return [
           ["items", step.items],
-          ...(step.unique === undefined
-            ? []
-            : [["unique", step.unique === true ? t.listItem : step.unique] as Field]),
-          ...(step.sort === undefined
-            ? []
-            : [["sort", `${step.sort.by ?? t.listItem} ${step.sort.order}`] as Field]),
-          ...(step.limit === undefined ? [] : [["limit", String(step.limit)] as Field]),
-          ...(step.pluck === undefined ? [] : [["pluck", step.pluck] as Field]),
+          ...opt("unique", step.unique === true ? t.listItem : step.unique),
+          ...opt(
+            "sort",
+            step.sort === undefined
+              ? undefined
+              : `${step.sort.by ?? t.listItem} ${step.sort.order}`,
+          ),
+          ...opt("limit", step.limit?.toString()),
+          ...opt("pluck", step.pluck),
         ];
       case "workflow":
         return [
           ["workflow", step.workflow],
-          ...(Object.keys(step.input).length === 0
-            ? []
-            : [["input", formatJson(step.input)] as Field]),
+          ...opt(
+            "input",
+            Object.keys(step.input).length === 0 ? undefined : formatJson(step.input),
+          ),
         ];
       case "datetime":
         return [
           ["value", step.value ?? t.now],
-          ...(step.add === undefined ? [] : [["add", formatJson(step.add)] as Field]),
+          ...opt("add", step.add === undefined ? undefined : formatJson(step.add)),
           ["timezone", step.timezone],
         ];
       case "wait":
         return [["seconds", String(step.seconds)]];
       case "llm":
-        return [
-          ["model", step.model],
-          ...(step.system === undefined ? [] : [["system", step.system] as Field]),
-          ["prompt", step.prompt],
-        ];
+        return [["model", step.model], ...opt("system", step.system), ["prompt", step.prompt]];
       case "loop":
         return [["items", step.items]];
     }
   };
 
   const stepFields = (step: Step): Field[] => [
-    ...(step.if === undefined ? [] : [["if", describeCondition(step.if)] as Field]),
+    ...opt("if", step.if === undefined ? undefined : describeCondition(step.if)),
     ...typeFields(step),
   ];
 

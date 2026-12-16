@@ -2,18 +2,7 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { MAX_WORKFLOW_DEPTH, runWorkflow } from "../src/workflow/engine.ts";
 import type { Workflow } from "../src/workflow/schema.ts";
-import { fakeDeps, loadWorkflow, parseSteps } from "./helpers.ts";
-
-const load = (steps: string): Workflow => {
-  const result = parseSteps(steps);
-  if (!result.ok) throw new Error(result.errors.join(", "));
-  return result.workflow;
-};
-
-const errorsOf = (steps: string): string[] => {
-  const result = parseSteps(steps);
-  return result.ok ? [] : result.errors;
-};
+import { errorsOf, fakeDeps, load } from "./helpers.ts";
 
 const trigger = { user: "U1", channel: "C1", text: "hello", ts: "1700000000.000100" };
 const live = { mode: "live", source: "slack" } as const;
@@ -24,14 +13,7 @@ const library =
   async (id: string): Promise<Workflow | null> =>
     workflows.find((workflow) => workflow.id === id) ?? null;
 
-const callee = (id: string, steps: string): Workflow =>
-  loadWorkflow(`id: ${id}
-name: ${id}
-trigger:
-  type: command
-  command: /${id}
-steps:
-${steps}`);
+const callee = (id: string, steps: string): Workflow => load(steps, id);
 
 describe("fail", () => {
   it("メッセージを描画して実行を失敗にし、残りを飛ばす", async () => {

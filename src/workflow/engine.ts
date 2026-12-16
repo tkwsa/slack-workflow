@@ -1,8 +1,8 @@
 import { evaluate } from "./condition.ts";
 import {
-  type BasicStep,
   type JsonObject,
   type JsonValue,
+  type LeafStep,
   type LlmEffort,
   type LoopStep,
   MAX_LIST_ITEMS,
@@ -207,21 +207,45 @@ type Runtime = {
   llmCalls: number;
   /** 実行中のワークフローの id（最初のものから順に）。workflow ステップの循環を見つけるのに使う */
   callStack: string[];
+  /** この実行の中で読んだ、workflow ステップが呼ぶ定義（loop の中で何度呼んでも読むのは 1 回） */
+  called: Map<string, Promise<Workflow | null>>;
+};
+
+/** ワークフローを上から動かすときの文脈 */
+const rootContext = (trigger: JsonObject, outputs: JsonObject, env: JsonValue): JsonObject => ({
+  trigger,
+  steps: outputs,
+  env,
+});
+
+/** 配列になるテンプレートを描画し、配列で max 件以内であることを確かめる */
+const resolveItems = (template: string, context: JsonObject, max: number): JsonValue[] => {
+  const items = resolve(template, context);
+  const input: JsonObject = { items };
+  if (!Array.isArray(items)) throw new StepError("items が配列にならない", input);
+  if (items.length > max) {
+    throw new StepError(`items が ${max} 件を超える（${items.length} 件）`, input);
+  }
+  return items;
 };
 
 /** パスを省けば要素そのもの、書けば要素の中の値 */
 const pick = (item: JsonValue, path: string | undefined): JsonValue =>
   path === undefined ? item : (lookup({ item }, `item.${path}`) ?? null);
 
-/** 数値どうしは大小、それ以外は文字列（JSON）の符号位置で比べる。順序は実行環境の言語に依らない */
-const compareValues = (a: JsonValue, b: JsonValue): number => {
+/** 文字列はそのまま、それ以外は JSON にして比べる */
+const textKey = (value: JsonValue): string =>
+  typeof value === "string" ? value : JSON.stringify(value);
+
+/** 数値どうしは大小、それ以外は文字列の符号位置で比べる。順序は実行環境の言語に依らない */
+const compareKeys = (a: number | string, b: number | string): number => {
   if (typeof a === "number" && typeof b === "number") return a - b;
-  const left = typeof a === "string" ? a : JSON.stringify(a);
-  const right = typeof b === "string" ? b : JSON.stringify(b);
+  const left = String(a);
+  const right = String(b);
   return left < right ? -1 : left > right ? 1 : 0;
 };
 
-type ListStep = Extract<BasicStep, { type: "list" }>;
+type ListStep = Extract<LeafStep, { type: "list" }>;
 
 /** list: 重複を除く → 並べ替える → 件数を絞る → 値を取り出す、の順に当てる */
 const transformList = (step: ListStep, items: JsonValue[]): JsonValue[] => {
@@ -239,14 +263,19 @@ const transformList = (step: ListStep, items: JsonValue[]): JsonValue[] => {
   if (step.sort !== undefined) {
     const { by, order } = step.sort;
     const sign = order === "desc" ? -1 : 1;
-    result = [...result].sort((a, b) => {
-      const left = pick(a, by);
-      const right = pick(b, by);
-      // 値の無い要素は、昇順でも降順でも後ろに回す
-      if (left === null || right === null)
-        return (left === null ? 1 : 0) - (right === null ? 1 : 0);
-      return sign * compareValues(left, right);
+    // 比べるたびに取り出さないよう、キーは要素ごとに 1 回だけ作る
+    const keyed = result.map((item) => {
+      const key = pick(item, by);
+      return { item, key: key === null || typeof key === "number" ? key : textKey(key) };
     });
+    keyed.sort(({ key: left }, { key: right }) => {
+      // 値の無い要素は、昇順でも降順でも後ろに回す
+      if (left === null || right === null) {
+        return (left === null ? 1 : 0) - (right === null ? 1 : 0);
+      }
+      return sign * compareKeys(left, right);
+    });
+    result = keyed.map(({ item }) => item);
   }
   if (step.limit !== undefined) result = result.slice(0, step.limit);
   if (step.pluck !== undefined) {
@@ -304,7 +333,7 @@ const describeDate = (date: Date, timezone: string): JsonObject => {
 const UNIT_MS = { days: 86_400_000, hours: 3_600_000, minutes: 60_000, seconds: 1000 } as const;
 
 const runStep = async (
-  step: Exclude<BasicStep, WorkflowStep>,
+  step: LeafStep,
   context: JsonObject,
   runtime: Runtime,
 ): Promise<StepOutcome> => {
@@ -373,18 +402,16 @@ const runStep = async (
       throw new StepError(message, { message });
     }
     case "list": {
-      const items = resolve(step.items, context);
-      const input: JsonObject = { items };
-      if (!Array.isArray(items)) throw new StepError("items が配列にならない", input);
-      if (items.length > MAX_LIST_ITEMS) {
-        throw new StepError(`items が ${MAX_LIST_ITEMS} 件を超える（${items.length} 件）`, input);
-      }
-      return { input, output: transformList(step, items) };
+      const items = resolveItems(step.items, context, MAX_LIST_ITEMS);
+      return { input: { items }, output: transformList(step, items) };
     }
     case "datetime": {
       const value = step.value === undefined ? undefined : render(step.value, context);
-      const input: JsonObject = { value: value ?? null, timezone: step.timezone };
-      if (step.add !== undefined) input.add = { ...step.add };
+      const input: JsonObject = {
+        value: value ?? null,
+        timezone: step.timezone,
+        ...(step.add === undefined ? {} : { add: step.add }),
+      };
       const base = value === undefined ? (deps.now ?? (() => new Date()))() : parseDate(value);
       if (base === null) throw new StepError(`日時として読めない「${value}」`, input);
       // 足すのは経過時間なので、夏時間の切り替えをまたぐと暦の上では 1 時間ずれる
@@ -453,6 +480,21 @@ type Sequence = {
 
 const elapsed = (begin: number): number => Math.round(performance.now() - begin);
 
+const succeededResult = (
+  step: Step,
+  input: JsonObject,
+  output: JsonValue,
+  begin: number,
+  redact: Redact,
+): StepResult => ({
+  id: step.id,
+  type: step.type,
+  status: "succeeded",
+  input: redact(input),
+  output: redact(output),
+  durationMs: elapsed(begin),
+});
+
 const failedResult = (step: Step, caught: unknown, begin: number, redact: Redact): StepResult => {
   const result: StepResult = {
     id: step.id,
@@ -479,14 +521,15 @@ const runLoop = async (
   runtime: Runtime,
 ): Promise<StepResult> => {
   const begin = performance.now();
-  const items = resolve(step.items, context);
+  let items: JsonValue[];
+  try {
+    items = resolveItems(step.items, context, MAX_LOOP_ITEMS);
+  } catch (caught) {
+    return failedResult(step, caught, begin, runtime.redact);
+  }
   const input: JsonObject = { items };
   const fail = (message: string): StepResult =>
     failedResult(step, new StepError(message, input), begin, runtime.redact);
-  if (!Array.isArray(items)) return fail("items が配列にならない");
-  if (items.length > MAX_LOOP_ITEMS) {
-    return fail(`items が ${MAX_LOOP_ITEMS} 件を超える（${items.length} 件）`);
-  }
 
   const iterations: NonNullable<StepResult["iterations"]> = [];
   const output: JsonObject[] = [];
@@ -510,15 +553,7 @@ const runLoop = async (
     }
   }
   outputs[step.id] = output;
-  return {
-    id: step.id,
-    type: step.type,
-    status: "succeeded",
-    input: runtime.redact(input),
-    output: runtime.redact(output),
-    durationMs: elapsed(begin),
-    iterations,
-  };
+  return { ...succeededResult(step, input, output, begin, runtime.redact), iterations };
 };
 
 /**
@@ -544,17 +579,24 @@ const runCall = async (
   if (callStack.length > MAX_WORKFLOW_DEPTH) {
     return fail(`ワークフローを呼べる深さは ${MAX_WORKFLOW_DEPTH} 段まで`);
   }
-  const target = deps.workflows === undefined ? null : await deps.workflows(step.workflow);
+  const { workflows } = deps;
+  if (workflows === undefined) return fail("ワークフローを呼ぶ仕組みが未設定");
+  let loading = runtime.called.get(step.workflow);
+  if (loading === undefined) {
+    loading = workflows(step.workflow);
+    runtime.called.set(step.workflow, loading);
+  }
+  const target = await loading;
   if (target === null) {
     return fail(`ワークフロー「${step.workflow}」が無いか、定義が正しくない`);
   }
 
   const callOutputs: JsonObject = {};
-  const callContext: JsonObject = {
-    trigger: isObject(resolved) ? resolved : {},
-    steps: callOutputs,
-    env: context.env ?? {},
-  };
+  const callContext = rootContext(
+    isObject(resolved) ? resolved : {},
+    callOutputs,
+    context.env ?? {},
+  );
   callStack.push(step.workflow);
   let sequence: Sequence;
   try {
@@ -568,16 +610,31 @@ const runCall = async (
     return result;
   }
   outputs[step.id] = callOutputs;
+  // 結果には、呼んだ先の各ステップの（伏せ字にした）出力をそのまま使い、同じ値を二重に持たない
+  const output: JsonObject = Object.fromEntries(
+    sequence.results.flatMap((result) =>
+      result.status === "succeeded" && result.output !== undefined
+        ? [[result.id, result.output]]
+        : [],
+    ),
+  );
   return {
-    id: step.id,
-    type: step.type,
-    status: "succeeded",
-    input: runtime.redact(input),
-    output: runtime.redact(callOutputs),
-    durationMs: elapsed(begin),
+    ...succeededResult(step, input, {}, begin, runtime.redact),
+    output,
     calls: sequence.results,
   };
 };
+
+/** ほかのステップを中に持つステップを動かす */
+const runComposite = (
+  step: LoopStep | WorkflowStep,
+  context: JsonObject,
+  outputs: JsonObject,
+  runtime: Runtime,
+): Promise<StepResult> =>
+  step.type === "loop"
+    ? runLoop(step, context, outputs, runtime)
+    : runCall(step, context, outputs, runtime);
 
 /**
  * ステップを上から順に実行する。失敗したら残りは skipped にして終える。
@@ -623,10 +680,7 @@ const runSequence = async (
         continue;
       }
       if (step.type === "loop" || step.type === "workflow") {
-        const result =
-          step.type === "loop"
-            ? await runLoop(step, context, outputs, runtime)
-            : await runCall(step, context, outputs, runtime);
+        const result = await runComposite(step, context, outputs, runtime);
         if (result.status === "failed") fail(result);
         else sequence.results.push(result);
         continue;
@@ -663,12 +717,13 @@ export const runWorkflow = async (
   const startedAt = new Date();
   const outputs: JsonObject = {};
   const env = deps.env ?? {};
-  const context: JsonObject = { trigger, steps: outputs, env };
+  const context = rootContext(trigger, outputs, env);
   const sequence = await runSequence(workflow.steps, context, outputs, {
     deps,
     redact: redactor(env),
     llmCalls: 0,
     callStack: [workflow.id],
+    called: new Map(),
   });
 
   const run: RunResult = {
