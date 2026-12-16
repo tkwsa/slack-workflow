@@ -38,7 +38,7 @@ export const createDemoApp = async (
     slackConnected: () => false,
     locale: "en",
     testRunNote:
-      "Test runs use the unsaved definition. In this demo nothing leaves your browser: slack.post, wait, http and llm all return simulated results.",
+      "Test runs use the unsaved definition. In this demo nothing leaves your browser: slack.post, wait, http and llm all return simulated results, and http requests other than GET are skipped as in a real test run.",
   });
   return { app, stop: () => scheduler.stop() };
 };

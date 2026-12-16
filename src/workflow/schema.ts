@@ -138,6 +138,8 @@ const basicStepSchemas = [
     method: z.enum(["GET", "POST", "PUT", "PATCH", "DELETE"]).default("GET"),
     headers: z.record(z.string(), z.string()).optional(),
     body: z.string().optional(),
+    /** テスト実行でも GET 以外を本当に送る（既定は送らない） */
+    sendInTest: z.boolean().default(false),
   }),
   z.object({
     ...stepBase,
