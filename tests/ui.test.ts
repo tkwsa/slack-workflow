@@ -200,3 +200,75 @@ steps:
     assert.match(body, /&lt;script&gt;x/);
   });
 });
+
+describe("読み取り専用の UI", () => {
+  let dir: string;
+  let app: Hono;
+  let deps: ReturnType<typeof fakeDeps>;
+
+  beforeEach(async () => {
+    dir = await mkdtemp(join(tmpdir(), "tasuki-ui-ro-"));
+    await writeFile(join(dir, "hello.yaml"), hello);
+    const history = new RunHistory();
+    deps = fakeDeps();
+    app = createUiApp({
+      store: new WorkflowStore(directoryFiles(dir)),
+      history,
+      run: createRunner(deps, history),
+      jobs: () => [],
+      slackConnected: () => false,
+      allowedHosts: ["localhost:80"],
+      readOnly: true,
+    });
+  });
+
+  it("作成・保存の操作を出さず、経路も断る", async () => {
+    const index = await (await app.request("/")).text();
+    assert.doesNotMatch(index, /href="\/new"/);
+    const page = await (await app.request("/workflows/hello")).text();
+    assert.match(page, /<textarea name="source" rows="24" spellcheck="false" readonly>/);
+    assert.doesNotMatch(page, /保存<\/button>/);
+
+    assert.equal((await app.request("/new")).status, 403);
+    assert.equal((await post(app, "/new", { source: hello, payload: "" })).status, 403);
+    const saved = await post(app, "/workflows/hello", {
+      source: hello.replace("hi ", "hey "),
+      payload: "",
+    });
+    assert.equal(saved.status, 403);
+    assert.equal(await readFile(join(dir, "hello.yaml"), "utf8"), hello);
+  });
+
+  it("新しい定義のテスト実行は断り、無い定義のテスト実行は 404 にする", async () => {
+    assert.equal((await post(app, "/new/test", { source: hello, payload: "" })).status, 403);
+    assert.equal(
+      (await post(app, "/workflows/nope/test", { source: hello, payload: "" })).status,
+      404,
+    );
+    assert.equal(deps.posted.length, 0);
+  });
+
+  it("保存されている定義が壊れていれば、テスト実行せずにエラーを出す", async () => {
+    await writeFile(join(dir, "other.yaml"), hello);
+    const response = await post(app, "/workflows/other/test", { source: hello, payload: "" });
+    assert.equal(response.status, 422);
+    assert.doesNotMatch(await response.text(), /テスト結果/);
+  });
+
+  it("テスト実行の説明は、保存されている定義で動かすことを言う", async () => {
+    const page = await (await app.request("/workflows/hello")).text();
+    assert.match(page, /保存されている定義で動かす/);
+    assert.doesNotMatch(page, /保存前の定義/);
+  });
+
+  it("テスト実行は送られた定義ではなく、保存されている定義で動かす", async () => {
+    const response = await post(app, "/workflows/hello/test", {
+      source: hello.replace("hi ", "changed "),
+      payload: JSON.stringify({ user: "U9", channel: "C1", text: "hello", ts: "1.0" }),
+    });
+    assert.equal(response.status, 200);
+    const body = await response.text();
+    assert.match(body, /hi &lt;@U9&gt;/);
+    assert.doesNotMatch(body, /changed &lt;@U9&gt;/);
+  });
+});

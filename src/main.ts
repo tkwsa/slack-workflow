@@ -33,6 +33,14 @@ const positiveIntEnv = (name: string): number | undefined => {
   return value;
 };
 
+/** 未設定なら false。true / false 以外は起動を止める（書き間違いで編集できる画面にしない） */
+const booleanEnv = (name: string): boolean => {
+  const raw = process.env[name] ?? "";
+  if (raw === "" || raw === "false") return false;
+  if (raw === "true") return true;
+  throw new Error(`${name} は true か false にする（${raw}）`);
+};
+
 const slackConfig = slackConfigFromEnv(process.env);
 
 const workflowEnv = Object.fromEntries(
@@ -72,6 +80,7 @@ const ui = createUiApp({
   jobs: () => scheduler.jobs(),
   slackConnected: () => slackConnected,
   allowedHosts,
+  readOnly: booleanEnv("UI_READ_ONLY"),
 });
 const server = serve({ fetch: ui.fetch, port: PORT, hostname: HOST }, (info) => {
   console.info(`[ui] http://${HOST}:${info.port} （定義: ${WORKFLOWS_DIR}）`);

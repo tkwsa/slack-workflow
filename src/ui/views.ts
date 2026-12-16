@@ -61,7 +61,8 @@ export type EditorState = {
 };
 
 /** 画面を描く関数。文言は messages で切り替える */
-export const createViews = (t: Messages) => {
+/** readOnly なら、作成・保存の操作を出さず、定義は読むだけにする */
+export const createViews = (t: Messages, { readOnly = false }: { readOnly?: boolean } = {}) => {
   const layout = (title: string, body: Html, slackConnected: boolean): Html => html`<!doctype html>
     <html lang="${t.lang}">
       <head>
@@ -317,7 +318,7 @@ export const createViews = (t: Messages) => {
     return layout(
       t.workflows,
       html`
-        <div class="actions"><a href="/new"><button class="primary">${t.newWorkflow}</button></a></div>
+        ${readOnly ? "" : html`<div class="actions"><a href="/new"><button class="primary">${t.newWorkflow}</button></a></div>`}
         <h2>${t.workflows}</h2>
         <table>
           <thead><tr>${t.workflowHeaders.map((header) => html`<th>${header}</th>`)}</tr></thead>
@@ -367,21 +368,26 @@ export const createViews = (t: Messages) => {
             ? ""
             : html`<div class="errors"><ul>${state.errors.map((error) => html`<li>${error}</li>`)}</ul></div>`
         }
+        ${readOnly ? html`<p class="muted">${t.readOnlyNote}</p>` : ""}
         ${workflow === null ? "" : flow(workflow)}
         <form method="post" action="${base}">
           <div class="grid">
             <div>
               <h2>${t.definition}</h2>
-              <textarea name="source" rows="24" spellcheck="false">${state.source}</textarea>
+              ${
+                readOnly
+                  ? html`<textarea name="source" rows="24" spellcheck="false" readonly>${state.source}</textarea>`
+                  : html`<textarea name="source" rows="24" spellcheck="false">${state.source}</textarea>`
+              }
             </div>
             <div>
               <h2>${t.testInput}</h2>
               <textarea name="payload" rows="12" spellcheck="false">${state.payload}</textarea>
-              <p class="muted">${props.testRunNote ?? t.testRunNote}</p>
+              <p class="muted">${props.testRunNote ?? (readOnly ? t.testRunNoteReadOnly : t.testRunNote)}</p>
             </div>
           </div>
           <div class="actions">
-            <button class="primary" type="submit">${id === null ? t.create : t.save}</button>
+            ${readOnly ? "" : html`<button class="primary" type="submit">${id === null ? t.create : t.save}</button>`}
             <button type="submit" formaction="${base}/test">${t.testRun}</button>
           </div>
         </form>
