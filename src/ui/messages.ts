@@ -97,7 +97,7 @@ const ja: Messages = {
   definition: "定義（YAML）",
   testInput: "テスト用のトリガー入力（JSON）",
   testRunNote:
-    "テスト実行は保存前の定義で動かす。slack.post は投稿せず、投稿内容だけを表示する。wait は待たない。http と llm は実際にリクエストする。",
+    "テスト実行は保存前の定義で動かす。slack.post は投稿せず、投稿内容だけを表示する。wait は待たない。http は GET だけ送り、ほかは送らない（sendInTest: true のステップは送る）。llm は実際にリクエストする。",
   create: "作成",
   save: "保存",
   testRun: "テスト実行",
@@ -166,7 +166,7 @@ const en: Messages = {
   definition: "Definition (YAML)",
   testInput: "Trigger input for test runs (JSON)",
   testRunNote:
-    "Test runs use the unsaved definition. slack.post shows the message instead of posting it, and wait doesn't wait. http and llm make real requests.",
+    "Test runs use the unsaved definition. slack.post shows the message instead of posting it, and wait doesn't wait. http sends only GET requests unless a step sets sendInTest: true. llm makes real requests.",
   create: "Create",
   save: "Save",
   testRun: "Test run",

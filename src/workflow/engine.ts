@@ -79,6 +79,8 @@ export type EngineDeps = {
   llmMaxCallsPerRun?: number;
   /** 省略時は実際に待つ */
   sleep?: Sleep;
+  /** true なら GET 以外の http を（sendInTest のステップを除いて）送らない。テスト実行で使う */
+  dryRunWrites?: boolean;
   /** workflow ステップが呼ぶ定義を id で引く（無い・不正なら null）。省略時は workflow ステップが失敗する */
   workflows?: (id: string) => Promise<Workflow | null>;
   /** datetime ステップの「今」。省略時は実際の時刻 */
@@ -369,6 +371,10 @@ const runStep = async (
       const body = step.body === undefined ? undefined : render(step.body, context);
       const input: JsonObject = { method: step.method, url, headers };
       if (body !== undefined) input.body = body;
+      // 書き込みや通知になりうるリクエストは、試しに動かすときには送らない
+      if (deps.dryRunWrites && step.method !== "GET" && !step.sendInTest) {
+        return { input, output: { status: null, ok: true, body: null, dryRun: true } };
+      }
 
       const response = await deps.fetch(url, {
         method: step.method,

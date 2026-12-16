@@ -18,10 +18,15 @@ export type Runner = (
 
 /**
  * 実行して履歴に残し、結果をログに出す。
- * テスト実行では Slack と wait を dry-run に差し替える（http と llm は実際にリクエストする）。
+ * テスト実行では Slack と wait、GET 以外の http を dry-run に差し替える（GET の http と llm は実際にリクエストする）。
  */
 export const createRunner = (deps: EngineDeps, history: RunHistory): Runner => {
-  const testDeps: EngineDeps = { ...deps, slack: dryRunSlack, sleep: dryRunSleep };
+  const testDeps: EngineDeps = {
+    ...deps,
+    slack: dryRunSlack,
+    sleep: dryRunSleep,
+    dryRunWrites: true,
+  };
   return async (workflow, trigger, options) => {
     const run = await runWorkflow(
       workflow,
