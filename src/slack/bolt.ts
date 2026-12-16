@@ -57,6 +57,9 @@ export const registerHandlers = (app: App, store: WorkflowStore, run: Runner): v
     });
     for (const result of runs) {
       if (result.error === undefined) continue;
+      // onError が知らせ終えたなら、同じ失敗を本人にもう一度は返さない
+      const reported = result.onError?.every((step) => step.status !== "failed") === true;
+      if (reported) continue;
       await respond({
         response_type: "ephemeral",
         text: `ワークフロー「${result.workflowName}」が失敗した: ${result.error.stepId} ${result.error.message}`,

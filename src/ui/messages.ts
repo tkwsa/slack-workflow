@@ -26,6 +26,7 @@ export type Messages = {
   listItem: string;
   runMode: (mode: "live" | "test") => string;
   stoppedBy: (stepId: string) => string;
+  onError: string;
   skipCause: (cause: SkipCause) => string;
   triggerInput: string;
   stepHeaders: [string, string, string, string];
@@ -75,6 +76,7 @@ const ja: Messages = {
   runMode: (mode) =>
     mode === "test" ? "テスト（Slack へ投稿せず、GET 以外の http は送らない）" : "本番",
   stoppedBy: (stepId) => `${stepId} で止まった`,
+  onError: "失敗したとき（onError）",
   skipCause: (cause) => {
     switch (cause.kind) {
       case "previous-failed":
@@ -144,6 +146,7 @@ const en: Messages = {
   listItem: "(the item itself)",
   runMode: (mode) => (mode === "test" ? "Test (no Slack posts, only GET http requests)" : "Live"),
   stoppedBy: (stepId) => `Stopped at ${stepId}`,
+  onError: "When a step fails (onError)",
   skipCause: (cause) => {
     switch (cause.kind) {
       case "previous-failed":
