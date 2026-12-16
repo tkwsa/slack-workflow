@@ -4,7 +4,8 @@ import { join } from "node:path";
 import { after, before, describe, it } from "node:test";
 import type { Hono } from "hono";
 import { createDemoApp } from "../src/demo/app.ts";
-import { memoryFiles, readAllFiles, WorkflowStore } from "../src/workflow/store.ts";
+import { WorkflowStore } from "../src/workflow/store.ts";
+import { memoryFiles, readAllFiles } from "../src/workflow/store-files.ts";
 import { directoryFiles } from "../src/workflow/store-fs.ts";
 
 const WORKFLOWS = "src/demo/workflows";

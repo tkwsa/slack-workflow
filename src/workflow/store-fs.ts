@@ -1,6 +1,6 @@
 import { access, readdir, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import type { WorkflowFiles } from "./store.ts";
+import type { WorkflowFiles } from "./store-files.ts";
 
 const EXTENSION = ".yaml";
 

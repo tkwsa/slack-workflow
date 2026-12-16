@@ -4,7 +4,7 @@ import { cp, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { type BuildOptions, build, context } from "esbuild";
 import { THEME_CSS } from "../src/ui/theme.ts";
-import { readAllFiles } from "../src/workflow/store.ts";
+import { readAllFiles } from "../src/workflow/store-files.ts";
 import { directoryFiles } from "../src/workflow/store-fs.ts";
 
 const OUT = "site-dist";

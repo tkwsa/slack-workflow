@@ -1,6 +1,7 @@
 import { Cron } from "croner";
 import type { Runner } from "./workflow/runner.ts";
 import type { Workflow } from "./workflow/schema.ts";
+import type { WorkflowStore } from "./workflow/store.ts";
 import { scheduleInput } from "./workflow/trigger-input.ts";
 
 export type ScheduledJob = { workflowId: string; nextRun: Date | null };
@@ -47,4 +48,12 @@ export class Scheduler {
     }
     this.#jobs = [];
   }
+}
+
+/** 保存されている定義で登録し、定義を保存するたびに登録し直す */
+export async function scheduleFromStore(scheduler: Scheduler, store: WorkflowStore): Promise<void> {
+  scheduler.reload(await store.workflows());
+  store.onChange(async function () {
+    return scheduler.reload(await store.workflows());
+  });
 }

@@ -1,10 +1,11 @@
 import type { Hono } from "hono";
-import { Scheduler } from "../scheduler.ts";
+import { Scheduler, scheduleFromStore } from "../scheduler.ts";
 import { createUiRoutes } from "../ui/app.ts";
 import { dryRunSlack, dryRunSleep, type EngineDeps } from "../workflow/engine.ts";
 import { RunHistory } from "../workflow/history.ts";
 import { createRunner } from "../workflow/runner.ts";
-import { memoryFiles, WorkflowStore } from "../workflow/store.ts";
+import { WorkflowStore } from "../workflow/store.ts";
+import { memoryFiles } from "../workflow/store-files.ts";
 import { demoFetch, demoLlm } from "./fakes.ts";
 
 /**
@@ -30,10 +31,7 @@ export async function createDemoApp(
   const run = createRunner(deps, history);
   // 定期実行の次回時刻を画面に出すために登録する。時刻が来ても投稿は作り物のまま
   const scheduler = new Scheduler(run);
-  scheduler.reload(await store.workflows());
-  store.onChange(async function () {
-    return scheduler.reload(await store.workflows());
-  });
+  await scheduleFromStore(scheduler, store);
   const app = createUiRoutes({
     store,
     history,
