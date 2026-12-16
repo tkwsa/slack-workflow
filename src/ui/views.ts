@@ -108,7 +108,11 @@ export const createViews = (t: Messages) => {
       case "template":
         return [["text", step.text]];
       case "http":
-        return [["request", `${step.method} ${step.url}`], ...opt("body", step.body)];
+        return [
+          ["request", `${step.method} ${step.url}`],
+          ...opt("body", step.body),
+          ...opt("sendInTest", step.sendInTest ? "true" : undefined),
+        ];
       case "slack.post":
         return [
           ["channel", step.channel ?? t.triggerChannel],

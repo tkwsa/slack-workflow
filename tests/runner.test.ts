@@ -35,6 +35,40 @@ describe("テスト実行の http", () => {
     assert.deepEqual(run.steps[1]?.output, { status: null, ok: true, body: null, dryRun: true });
   });
 
+  it("loop の中と、workflow ステップで呼んだ先の POST も送らない", async () => {
+    const callee = load(
+      `  - id: write
+    type: http
+    method: POST
+    url: https://example.com/callee
+`,
+      "callee",
+    );
+    const workflow = load(`  - id: each
+    type: loop
+    items: "{{ trigger.items }}"
+    steps:
+      - id: write
+        type: http
+        method: POST
+        url: https://example.com/loop
+  - id: call
+    type: workflow
+    workflow: callee
+`);
+    const deps = {
+      ...fakeDeps(),
+      workflows: async (id: string) => (id === "callee" ? callee : null),
+    };
+    const run = await createRunner(deps, new RunHistory())(
+      workflow,
+      { items: [1, 2] },
+      { mode: "test", source: "ui" },
+    );
+    assert.equal(run.status, "succeeded", run.error?.message);
+    assert.deepEqual(deps.requests, []);
+  });
+
   it("本番では全部送る", async () => {
     const deps = fakeDeps();
     await createRunner(deps, new RunHistory())(load(steps), {}, { mode: "live", source: "slack" });
