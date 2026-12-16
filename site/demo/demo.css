@@ -1,14 +1,14 @@
 .demo-banner {
   margin: -1rem -1rem 1rem;
   padding: 0.5rem 1rem;
-  background: #b7282e; /* wanoiro akaneiro */
-  color: #fffffc; /* wanoiro gofuniro */
+  background: var(--wanoiro-accent);
+  color: var(--wanoiro-on-accent);
   font:
     0.85rem / 1.5 system-ui,
     sans-serif;
 }
 .demo-banner a {
-  color: #fffffc;
+  color: inherit;
   margin-left: 0.5rem;
 }
 .demo-loading {
@@ -16,15 +16,4 @@
     1rem system-ui,
     sans-serif;
   padding: 2rem;
-}
-/* 背景と文字も LP と同じ wanoiro の kinari / shikkoku にそろえる */
-body {
-  background: #fbfaf5;
-  color: #0d0015;
-}
-@media (prefers-color-scheme: dark) {
-  body {
-    background: #0d0015;
-    color: #fbfaf5;
-  }
 }
