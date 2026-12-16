@@ -65,11 +65,24 @@ export const loadWorkflow = (source: string): Workflow => {
 };
 
 /** steps だけを書いて、コマンドで起動するワークフローとして読む */
-export const parseSteps = (steps: string): ParseResult =>
-  parseWorkflow(`id: wf
-name: wf
+export const parseSteps = (steps: string, id = "wf"): ParseResult =>
+  parseWorkflow(`id: ${id}
+name: ${id}
 trigger:
   type: command
-  command: /wf
+  command: /${id}
 steps:
 ${steps}`);
+
+/** steps だけを書いて読み、不正なら例外にする */
+export const load = (steps: string, id = "wf"): Workflow => {
+  const result = parseSteps(steps, id);
+  if (!result.ok) throw new Error(result.errors.join(", "));
+  return result.workflow;
+};
+
+/** steps だけを書いて読み、不正ならそのエラー（正しければ空） */
+export const errorsOf = (steps: string): string[] => {
+  const result = parseSteps(steps);
+  return result.ok ? [] : result.errors;
+};

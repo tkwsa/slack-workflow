@@ -68,6 +68,12 @@ export class WorkflowStore {
     return (await this.list()).flatMap((entry) => (entry.ok ? [entry.workflow] : []));
   }
 
+  /** 定義が正しく読めたものだけを返す（workflow ステップが呼ぶ先を引くのに使う） */
+  async workflow(id: string): Promise<Workflow | null> {
+    const entry = await this.get(id);
+    return entry?.ok ? entry.workflow : null;
+  }
+
   async get(id: string): Promise<WorkflowEntry | null> {
     if (!isWorkflowId(id)) return null;
     const source = await this.#files.read(id);

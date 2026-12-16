@@ -1,0 +1,25 @@
+id: latest-incidents
+name: 未解決のインシデント（呼ばれる側）
+description: recent-incidents から workflow ステップで呼ばれる。未解決のインシデント名を新しい順に 3 件返す
+trigger:
+  type: command
+  command: /gh-latest
+steps:
+  - id: fetch
+    type: http
+    url: https://www.githubstatus.com/api/v2/incidents/unresolved.json
+  - id: check
+    type: fail
+    if:
+      value: "{{ steps.fetch.body.incidents }}"
+      exists: false
+    message: githubstatus の応答に incidents が無い
+  - id: names
+    type: list
+    items: "{{ steps.fetch.body.incidents }}"
+    unique: name
+    sort:
+      by: created_at
+      order: desc
+    limit: 3
+    pluck: name

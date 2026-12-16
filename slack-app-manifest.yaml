@@ -13,6 +13,12 @@ features:
     - command: /gh-incidents
       description: GitHub の未解決の障害を要約して返す
       should_escape: false
+    - command: /gh-recent
+      description: GitHub の未解決の障害を新しい順に返す
+      should_escape: false
+    - command: /gh-latest
+      description: recent-incidents から呼ばれる（単独で動かしても投稿しない）
+      should_escape: false
 oauth_config:
   scopes:
     bot:

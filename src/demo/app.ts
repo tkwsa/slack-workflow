@@ -23,6 +23,7 @@ export const createDemoApp = async (
     fetch: demoFetch,
     llm: demoLlm,
     env: {},
+    workflows: (id) => store.workflow(id),
   };
   const run = createRunner(deps, history);
   // 定期実行の次回時刻を画面に出すために登録する。時刻が来ても投稿は作り物のまま

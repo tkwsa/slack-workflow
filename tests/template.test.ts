@@ -17,6 +17,11 @@ describe("lookup", () => {
     assert.equal(lookup(context, "steps.missing.value"), undefined);
     assert.equal(lookup(context, "trigger.user.name"), undefined);
   });
+
+  it("constructor や __proto__ などの継承したキーは引かない", () => {
+    assert.equal(lookup(context, "trigger.constructor"), undefined);
+    assert.equal(lookup(context, "trigger.__proto__"), undefined);
+  });
 });
 
 describe("render", () => {

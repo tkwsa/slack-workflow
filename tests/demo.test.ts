@@ -59,6 +59,18 @@ describe("デモ", () => {
     assert.match(body, /&quot;dryRun&quot;: true/);
   });
 
+  it("workflow ステップで同梱の別のワークフローを呼び、呼んだ先の結果も画面に出る", async () => {
+    const response = await app.request(
+      "/workflows/recent-incidents/test",
+      form({ source: sources["recent-incidents"] ?? "", payload: "" }),
+    );
+    const body = await response.text();
+    assert.match(body, /Results of the called workflow \(3 steps\)/);
+    // 新しい順に並べ替えた名前が後続の投稿に渡る
+    assert.match(body, /slow Pages builds.*delayed Actions runs/s);
+    assert.doesNotMatch(body, /[\p{Script=Hiragana}\p{Script=Katakana}]/u);
+  });
+
   it("編集はメモリにだけ残る（Origin の確認なしで保存できる）", async () => {
     const source = (sources.hello ?? "").replace("Hi ", "Hey ");
     const saved = await app.request("/workflows/hello", form({ source, payload: "" }));

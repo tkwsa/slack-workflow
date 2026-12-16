@@ -1,0 +1,25 @@
+id: latest-incidents
+name: Latest incidents (called by another workflow)
+description: Called by recent-incidents with a workflow step. Returns up to three unresolved incident names, newest first
+trigger:
+  type: command
+  command: /gh-latest
+steps:
+  - id: fetch
+    type: http
+    url: https://www.githubstatus.com/api/v2/incidents/unresolved.json
+  - id: check
+    type: fail
+    if:
+      value: "{{ steps.fetch.body.incidents }}"
+      exists: false
+    message: The githubstatus response has no incidents field
+  - id: names
+    type: list
+    items: "{{ steps.fetch.body.incidents }}"
+    unique: name
+    sort:
+      by: created_at
+      order: desc
+    limit: 3
+    pluck: name

@@ -13,7 +13,8 @@ export const lookup = (context: JsonObject, path: string): JsonValue | undefined
     if (Array.isArray(current)) {
       current = current[Number(key)];
     } else if (isObject(current)) {
-      current = current[key];
+      // constructor や __proto__ などの継承したキーは引かない
+      current = Object.hasOwn(current, key) ? current[key] : undefined;
     } else {
       return undefined;
     }

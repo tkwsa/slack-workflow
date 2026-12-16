@@ -8,20 +8,8 @@ import {
   type LlmRequest,
   runWorkflow,
 } from "../src/workflow/engine.ts";
-import type { Workflow } from "../src/workflow/schema.ts";
 import { resolve } from "../src/workflow/template.ts";
-import { fakeDeps, fakeLlm, parseSteps } from "./helpers.ts";
-
-const load = (steps: string): Workflow => {
-  const result = parseSteps(steps);
-  if (!result.ok) throw new Error(result.errors.join(", "));
-  return result.workflow;
-};
-
-const errorsOf = (steps: string): string[] => {
-  const result = parseSteps(steps);
-  return result.ok ? [] : result.errors;
-};
+import { errorsOf, fakeDeps, fakeLlm, load } from "./helpers.ts";
 
 const trigger = { user: "U1", channel: "C1", text: "hello", ts: "1.0" };
 const live = { mode: "live", source: "slack" } as const;

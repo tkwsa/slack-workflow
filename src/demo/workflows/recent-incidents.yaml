@@ -1,0 +1,17 @@
+id: recent-incidents
+name: Recent incidents
+description: /gh-recent replies with up to three unresolved incidents, newest first, stamped with the current time
+trigger:
+  type: command
+  command: /gh-recent
+steps:
+  - id: latest
+    type: workflow
+    workflow: latest-incidents
+  - id: now
+    type: datetime
+  - id: post
+    type: slack.post
+    text: |
+      Unresolved incidents as of {{ steps.now.datetime }} UTC, newest first
+      {{ steps.latest.names | json }}
