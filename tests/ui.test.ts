@@ -200,3 +200,53 @@ steps:
     assert.match(body, /&lt;script&gt;x/);
   });
 });
+
+describe("読み取り専用の UI", () => {
+  let dir: string;
+  let app: Hono;
+  let deps: ReturnType<typeof fakeDeps>;
+
+  beforeEach(async () => {
+    dir = await mkdtemp(join(tmpdir(), "tasuki-ui-ro-"));
+    await writeFile(join(dir, "hello.yaml"), hello);
+    const history = new RunHistory();
+    deps = fakeDeps();
+    app = createUiApp({
+      store: new WorkflowStore(directoryFiles(dir)),
+      history,
+      run: createRunner(deps, history),
+      jobs: () => [],
+      slackConnected: () => false,
+      allowedHosts: ["localhost:80"],
+      readOnly: true,
+    });
+  });
+
+  it("作成・保存の操作を出さず、経路も断る", async () => {
+    const index = await (await app.request("/")).text();
+    assert.doesNotMatch(index, /href="\/new"/);
+    const page = await (await app.request("/workflows/hello")).text();
+    assert.match(page, /<textarea name="source" rows="24" spellcheck="false" readonly>/);
+    assert.doesNotMatch(page, /保存<\/button>/);
+
+    assert.equal((await app.request("/new")).status, 403);
+    assert.equal((await post(app, "/new", { source: hello, payload: "" })).status, 403);
+    const saved = await post(app, "/workflows/hello", {
+      source: hello.replace("hi ", "hey "),
+      payload: "",
+    });
+    assert.equal(saved.status, 403);
+    assert.equal(await readFile(join(dir, "hello.yaml"), "utf8"), hello);
+  });
+
+  it("テスト実行は送られた定義ではなく、保存されている定義で動かす", async () => {
+    const response = await post(app, "/workflows/hello/test", {
+      source: hello.replace("hi ", "changed "),
+      payload: JSON.stringify({ user: "U9", channel: "C1", text: "hello", ts: "1.0" }),
+    });
+    assert.equal(response.status, 200);
+    const body = await response.text();
+    assert.match(body, /hi &lt;@U9&gt;/);
+    assert.doesNotMatch(body, /changed &lt;@U9&gt;/);
+  });
+});

@@ -34,6 +34,8 @@ export type Messages = {
   nextRun: (time: string) => string;
   workflows: string;
   newWorkflow: string;
+  readOnlyNote: string;
+  readOnly: string;
   workflowHeaders: [string, string, string, string];
   definitionError: (errors: string[]) => string;
   recentRuns: string;
@@ -91,6 +93,9 @@ const ja: Messages = {
   nextRun: (time) => `次回 ${time}`,
   workflows: "ワークフロー",
   newWorkflow: "新しいワークフロー",
+  readOnlyNote:
+    "読み取り専用の画面。定義の変更はリポジトリ（PR）で行う。テスト実行は保存されている定義で動かし、トリガー入力だけ変えられる。",
+  readOnly: "読み取り専用の画面では、定義を作成・保存できない",
   workflowHeaders: ["id", "名前", "トリガー", "ステップ"],
   definitionError: (errors) => `定義エラー: ${errors.join(" / ")}`,
   recentRuns: "直近の実行",
@@ -160,6 +165,9 @@ const en: Messages = {
   nextRun: (time) => `next ${time}`,
   workflows: "Workflows",
   newWorkflow: "New workflow",
+  readOnlyNote:
+    "This UI is read-only. Change definitions in the repository (by pull request). Test runs use the saved definition; only the trigger input can be changed.",
+  readOnly: "Definitions can't be created or saved in the read-only UI",
   workflowHeaders: ["id", "Name", "Trigger", "Steps"],
   definitionError: (errors) => `Invalid definition: ${errors.join(" / ")}`,
   recentRuns: "Recent runs",

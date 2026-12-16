@@ -26,6 +26,11 @@ export type UiRoutesDeps = {
   locale?: Locale;
   /** 編集画面に出す、テスト実行で何が実際に起きるかの説明。省略時はサーバーでの動き */
   testRunNote?: string;
+  /**
+   * 読み取り専用にする。定義の作成・保存を受け付けず、テスト実行は保存されている定義で動かす
+   * （送られた定義で動かすと、画面から任意の定義を実行できてしまうため）
+   */
+  readOnly?: boolean;
 };
 
 export type UiDeps = UiRoutesDeps & {
@@ -86,7 +91,8 @@ export const createUiApp = (deps: UiDeps): Hono => {
 export const createUiRoutes = (deps: UiRoutesDeps): Hono => {
   const { store, history } = deps;
   const t = MESSAGES[deps.locale ?? "ja"];
-  const { indexPage, editorPage, runPage, notFoundPage } = createViews(t);
+  const readOnly = deps.readOnly ?? false;
+  const { indexPage, editorPage, runPage, notFoundPage } = createViews(t, { readOnly });
   const newWorkflow = parseWorkflow(t.newWorkflowSource);
   const app = new Hono();
 
@@ -109,9 +115,14 @@ export const createUiRoutes = (deps: UiRoutesDeps): Hono => {
       status,
     );
 
-  /** 保存前の定義で、Slack へは投稿せずに動かす */
+  /** 保存前の定義で（読み取り専用なら保存されている定義で）、Slack へは投稿せずに動かす */
   const testRun = async (c: Context, id: string | null) => {
     const form = await readForm(c);
+    if (readOnly) {
+      const entry = id === null ? null : await store.get(id);
+      if (entry === null) return c.html(notFoundPage(deps.slackConnected()), 404);
+      form.source = entry.source;
+    }
     const parsed = parseWorkflow(form.source);
     if (!parsed.ok) {
       return renderEditor(c, id, null, { ...form, errors: parsed.errors }, 422);
@@ -139,6 +150,12 @@ export const createUiRoutes = (deps: UiRoutesDeps): Hono => {
       }),
     ),
   );
+
+  // 読み取り専用では、作成と保存の経路をまとめて断る（テスト実行は下の各ルートで保存済みの定義を使う）
+  if (readOnly) {
+    app.on(["GET", "POST"], ["/new", "/new/test"], (c) => c.text(t.readOnly, 403));
+    app.post("/workflows/:id", (c) => c.text(t.readOnly, 403));
+  }
 
   app.get("/new", (c) => {
     const workflow = newWorkflow.ok ? newWorkflow.workflow : null;
