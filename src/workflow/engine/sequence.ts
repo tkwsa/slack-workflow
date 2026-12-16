@@ -3,8 +3,9 @@ import type { JsonObject, Step } from "../schema.ts";
 import { runCall } from "./call.ts";
 import { runLoop } from "./loop.ts";
 import { describeSkip, type Sequence, type SkipCause, type StepResult } from "./result.ts";
-import { elapsed, failedResult, type Runtime, StepError } from "./runtime.ts";
+import { type Runtime, StepError } from "./runtime.ts";
 import { runStep } from "./step.ts";
+import { elapsed, failedResult } from "./step-result.ts";
 
 /**
  * 1 回の実行で動かせるステップの数（loop の中と呼んだ先も数え、飛ばしたものは数えない）。

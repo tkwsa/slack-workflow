@@ -22,7 +22,7 @@ export function limitConcurrency(
       return;
     }
     await new Promise<void>(function (resolve) {
-      return waiting.push(resolve);
+      waiting.push(resolve);
     });
   }
   // 待っている呼び出しがあれば、枠を返さずにそのまま渡す

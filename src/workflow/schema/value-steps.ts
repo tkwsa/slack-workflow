@@ -1,13 +1,20 @@
 import * as z from "zod";
-import { stepBase } from "./condition.ts";
 import { isValidTimeZone, pathSchema } from "./fields.ts";
-
-const MAX_LLM_TOKENS = 16_000;
-const MAX_LLM_TIMEOUT_SECONDS = 600;
-const MAX_LLM_RETRIES = 5;
-export const DEFAULT_LLM_MODEL = "claude-opus-5-5";
+import { stepBase } from "./step-base.ts";
 
 // 値を組み立てるステップ
+
+export const templateStepSchema = z.object({
+  ...stepBase,
+  type: z.literal("template"),
+  text: z.string(),
+});
+
+export const setStepSchema = z.object({
+  ...stepBase,
+  type: z.literal("set"),
+  values: z.record(z.string(), z.json()),
+});
 
 export const listStepSchema = z
   .object({
@@ -50,17 +57,4 @@ export const datetimeStepSchema = z.object({
     .strict()
     .optional(),
   timezone: z.string().default("UTC").refine(isValidTimeZone, "タイムゾーンが不正"),
-});
-
-export const llmStepSchema = z.object({
-  ...stepBase,
-  type: z.literal("llm"),
-  prompt: z.string().min(1),
-  system: z.string().optional(),
-  model: z.string().min(1).default(DEFAULT_LLM_MODEL),
-  maxTokens: z.number().int().positive().max(MAX_LLM_TOKENS).default(4096),
-  effort: z.enum(["low", "medium", "high", "xhigh", "max"]).optional(),
-  // SDK の既定（10 分・再試行 2 回）は、Slack から動かすワークフローには長すぎる
-  timeoutSeconds: z.number().positive().max(MAX_LLM_TIMEOUT_SECONDS).default(60),
-  maxRetries: z.number().int().min(0).max(MAX_LLM_RETRIES).default(1),
 });

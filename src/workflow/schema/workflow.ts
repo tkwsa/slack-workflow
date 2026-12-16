@@ -1,18 +1,20 @@
 import * as z from "zod";
-import { stepBase } from "./condition.ts";
-import { idSchema } from "./fields.ts";
 import {
-  failStepSchema,
-  filterStepSchema,
   httpStepSchema,
-  setStepSchema,
+  llmStepSchema,
   slackPostStepSchema,
-  templateStepSchema,
   waitStepSchema,
-  workflowStepSchema,
-} from "./io-steps.ts";
+} from "./effect-steps.ts";
+import { idSchema } from "./fields.ts";
+import { failStepSchema, filterStepSchema, workflowStepSchema } from "./flow-steps.ts";
+import { stepBase } from "./step-base.ts";
 import { triggerSchema } from "./trigger.ts";
-import { datetimeStepSchema, listStepSchema, llmStepSchema } from "./value-steps.ts";
+import {
+  datetimeStepSchema,
+  listStepSchema,
+  setStepSchema,
+  templateStepSchema,
+} from "./value-steps.ts";
 
 export const MAX_LOOP_ITEMS = 100;
 export const MAX_LIST_ITEMS = 10_000;

@@ -4,8 +4,8 @@ import type { conditionSchema } from "./schema/condition.ts";
 import { workflowSchema } from "./schema/workflow.ts";
 
 export type { Comparison } from "./schema/condition.ts";
+export { DEFAULT_LLM_MODEL } from "./schema/effect-steps.ts";
 export { isWorkflowId } from "./schema/fields.ts";
-export { DEFAULT_LLM_MODEL } from "./schema/value-steps.ts";
 export { MAX_LIST_ITEMS, MAX_LOOP_ITEMS } from "./schema/workflow.ts";
 
 export type JsonValue = string | number | boolean | null | JsonValue[] | JsonObject;

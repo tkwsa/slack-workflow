@@ -65,10 +65,6 @@ const UNIT_MS = { days: 86_400_000, hours: 3_600_000, minutes: 60_000, seconds: 
 
 type DatetimeStep = Extract<LeafStep, { type: "datetime" }>;
 
-function currentDate(): Date {
-  return new Date();
-}
-
 export function runDatetime(
   step: DatetimeStep,
   context: JsonObject,
@@ -80,7 +76,7 @@ export function runDatetime(
     timezone: step.timezone,
     ...(step.add === undefined ? {} : { add: step.add }),
   };
-  const base = value === undefined ? (deps.now ?? currentDate)() : parseDate(value);
+  const base = value === undefined ? (deps.now?.() ?? new Date()) : parseDate(value);
   if (base === null) {
     throw new StepError(
       `日時として読めない「${value}」（Z や +09:00 付きの ISO 8601 か UNIX 秒にする）`,

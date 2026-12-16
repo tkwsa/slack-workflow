@@ -1,7 +1,7 @@
 import { type JsonObject, type JsonValue, type LoopStep, MAX_LOOP_ITEMS } from "../schema.ts";
 import type { StepResult } from "./result.ts";
-import { failedResult, type Runtime, resolveItems, StepError, succeededResult } from "./runtime.ts";
-import { runSequence } from "./sequence.ts";
+import { type Runtime, resolveItems, StepError } from "./runtime.ts";
+import { failedResult, succeededResult } from "./step-result.ts";
 
 /**
  * loop: 要素ごとに中のステップを順に実行する。中で filter が止めた要素は出力から外す。
@@ -31,7 +31,12 @@ export async function runLoop(
     // 要素ごとの出力は外のステップの出力に重ねて引けるようにし、要素が変わったら捨てる
     const iterationOutputs: JsonObject = { ...outputs };
     const iterationContext: JsonObject = { ...context, steps: iterationOutputs, item, index };
-    const sequence = await runSequence(step.steps, iterationContext, iterationOutputs, runtime);
+    const sequence = await runtime.runSequence(
+      step.steps,
+      iterationContext,
+      iterationOutputs,
+      runtime,
+    );
     iterations.push({ index, item: runtime.redact(item), steps: sequence.results });
     if (sequence.error !== undefined) {
       const result = fail(`${index} 件目の ${sequence.error.stepId}: ${sequence.error.message}`);

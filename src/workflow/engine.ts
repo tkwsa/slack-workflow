@@ -49,6 +49,7 @@ export async function runWorkflow(
     callStack: [workflow.id],
     stepsRun: 0,
     called: new Map(),
+    runSequence,
   };
   const sequence = await runSequence(workflow.steps, context, outputs, runtime);
   // 失敗を知らせる手順。steps の出力に加えて、失敗したステップと理由（伏せ字にしたもの）を引ける。

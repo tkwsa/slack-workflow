@@ -1,8 +1,8 @@
 import type { JsonObject, WorkflowStep } from "../schema.ts";
 import { isObject, resolve } from "../template.ts";
 import type { Sequence, StepResult } from "./result.ts";
-import { failedResult, type Runtime, rootContext, StepError, succeededResult } from "./runtime.ts";
-import { runSequence } from "./sequence.ts";
+import { type Runtime, rootContext, StepError } from "./runtime.ts";
+import { failedResult, succeededResult } from "./step-result.ts";
 
 /** workflow ステップで呼べる深さ（最初のワークフローは数えない） */
 export const MAX_WORKFLOW_DEPTH = 5;
@@ -54,7 +54,7 @@ export async function runCall(
   callStack.push(step.workflow);
   let sequence: Sequence;
   try {
-    sequence = await runSequence(target.steps, callContext, callOutputs, runtime);
+    sequence = await runtime.runSequence(target.steps, callContext, callOutputs, runtime);
   } finally {
     callStack.pop();
   }

@@ -9,16 +9,21 @@ import { directoryFiles } from "../src/workflow/store-fs.ts";
 
 const OUT = "site-dist";
 const PARTIALS = join("site", "partials");
-// LP の長い節は site/partials/ に分けて置き、index.html のこの行に差し込む
+// lint の行数に収まるよう分けたスタイル。style.css が @import で読み、1 ファイルにまとめて配る
+const STYLES = join("site", "css");
+// LP の長い節は site/partials/ に分けて置き、index.html のこの行に差し込む（site/ をそのまま開いても節は出ない）
 const INCLUDE = /^[ \t]*<!-- include: ([\w-]+\.html) -->$/gm;
 
 async function expandIncludes(page: string): Promise<string> {
-  const parts = new Map<string, string>();
-  for (const match of page.matchAll(INCLUDE)) {
-    // 一致したなら名前の組は必ずある
-    const name = match[1] ?? "";
-    parts.set(name, (await readFile(join(PARTIALS, name), "utf8")).trimEnd());
-  }
+  const parts = new Map(
+    await Promise.all(
+      [...page.matchAll(INCLUDE)].map(async function (match) {
+        // 一致したなら名前の組は必ずある
+        const name = match[1] ?? "";
+        return [name, (await readFile(join(PARTIALS, name), "utf8")).trimEnd()] as const;
+      }),
+    ),
+  );
   return page.replace(INCLUDE, function (_line, name: string) {
     return parts.get(name) ?? "";
   });
@@ -31,11 +36,14 @@ await rm(OUT, { recursive: true, force: true });
 await cp("site", OUT, {
   recursive: true,
   filter(source) {
-    return source !== PARTIALS;
+    return source !== PARTIALS && source !== STYLES;
   },
 });
-const index = join(OUT, "index.html");
-await writeFile(index, await expandIncludes(await readFile(index, "utf8")));
+await writeFile(
+  join(OUT, "index.html"),
+  await expandIncludes(await readFile(join("site", "index.html"), "utf8")),
+);
+await build({ entryPoints: ["site/style.css"], outfile: join(OUT, "style.css"), bundle: true });
 // LP とデモの読み込み中の画面が使う wanoiro のテーマ（画面と同じトークン）
 await writeFile(join(OUT, "theme.css"), `${THEME_CSS}\n`);
 

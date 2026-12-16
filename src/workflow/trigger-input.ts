@@ -16,7 +16,7 @@ const SAMPLE_BOT = "B0123456789";
 
 /**
  * 画面からテスト実行するときの、トリガーごとのサンプル入力。
- * Slack から起動したときの入力（slack/bolt.ts）と同じ形にする。
+ * Slack から起動したときの入力（slack/handlers.ts）と同じ形にする。
  */
 export function sampleInput(trigger: Trigger, now: Date = new Date()): JsonObject {
   switch (trigger.type) {

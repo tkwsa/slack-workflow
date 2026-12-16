@@ -6,10 +6,7 @@ import { layout } from "./layout.ts";
 import type { Html, Messages } from "./messages.ts";
 import { runDetail } from "./runs.ts";
 
-export { type EditorState, formatJson } from "./view-common.ts";
-
-/** 画面を描く関数。文言は messages で切り替える */
-/** readOnly なら、作成・保存の操作を出さず、定義は読むだけにする */
+/** 画面を描く関数。文言は messages で切り替える。readOnly なら、作成・保存の操作を出さず、定義は読むだけにする */
 export function createViews(t: Messages, { readOnly = false }: { readOnly?: boolean } = {}) {
   const context = { t, readOnly };
   return {

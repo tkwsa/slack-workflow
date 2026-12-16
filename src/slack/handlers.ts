@@ -2,9 +2,9 @@ import type { App } from "@slack/bolt";
 import type { Runner } from "../workflow/runner.ts";
 import type { JsonObject, Workflow } from "../workflow/schema.ts";
 import type { WorkflowStore } from "../workflow/store.ts";
-import { isDuplicateDelivery } from "./bolt.ts";
 import { createBotThrottle } from "./bot-throttle.ts";
 import {
+  isDuplicateDelivery,
   isOwnPost,
   matchCommand,
   matchMention,

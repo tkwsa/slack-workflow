@@ -86,3 +86,14 @@ export function messageText(message: { text?: string; attachments?: AttachmentTe
 export function stripMention(text: string): string {
   return text.replace(/^\s*<@[A-Z0-9]+>\s*/, "");
 }
+
+/**
+ * 応答が遅れて Slack が送り直したイベントか。最初の配信は届いて動いているので、二重に動かさないよう捨てる。
+ * 接続エラーや 5xx での送り直し（起動中など）は最初の配信が届いていないので、捨てずに動かす
+ */
+export function isDuplicateDelivery(
+  retryNum: number | undefined,
+  retryReason: string | undefined,
+): boolean {
+  return retryNum !== undefined && retryNum > 0 && retryReason === "http_timeout";
+}

@@ -2,17 +2,6 @@ import { App, LogLevel } from "@slack/bolt";
 import type { SlackPoster } from "../workflow/engine.ts";
 import type { SlackConfig } from "./config.ts";
 
-/**
- * 応答が遅れて Slack が送り直したイベントか。最初の配信は届いて動いているので、二重に動かさないよう捨てる。
- * 接続エラーや 5xx での送り直し（起動中など）は最初の配信が届いていないので、捨てずに動かす
- */
-export function isDuplicateDelivery(
-  retryNum: number | undefined,
-  retryReason: string | undefined,
-): boolean {
-  return retryNum !== undefined && retryNum > 0 && retryReason === "http_timeout";
-}
-
 export type BoltApp = {
   app: App;
   poster: SlackPoster;

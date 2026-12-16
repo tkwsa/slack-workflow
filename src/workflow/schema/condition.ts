@@ -1,5 +1,5 @@
 import * as z from "zod";
-import { idSchema, regExpPattern } from "./fields.ts";
+import { regExpPattern } from "./fields.ts";
 
 const TEXT_OPERATORS = ["equals", "notEquals", "contains", "matches"] as const;
 const NUMBER_OPERATORS = ["gt", "gte", "lt", "lte"] as const;
@@ -59,6 +59,3 @@ export const conditionSchema = z.union([
   z.object({ all: z.array(comparisonSchema).min(1) }).strict(),
   z.object({ any: z.array(comparisonSchema).min(1) }).strict(),
 ]);
-
-/** どのステップにも書ける項目。`if` が偽ならそのステップだけ飛ばす */
-export const stepBase = { id: idSchema, if: conditionSchema.optional() };

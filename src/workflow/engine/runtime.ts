@@ -2,7 +2,7 @@ import type { JsonObject, JsonValue, Step, Workflow } from "../schema.ts";
 import { resolve } from "../template.ts";
 import type { EngineDeps } from "./deps.ts";
 import type { Redact } from "./redact.ts";
-import type { StepResult } from "./result.ts";
+import type { Sequence } from "./result.ts";
 
 /** stop が true なら、残りのステップを飛ばして（失敗ではなく）終える */
 export type StepOutcome = { input: JsonObject; output: JsonValue; stop?: true };
@@ -30,6 +30,13 @@ export type Runtime = {
   stepsRun: number;
   /** この実行の中で読んだ、workflow ステップが呼ぶ定義（loop の中で何度呼んでも読むのは 1 回） */
   called: Map<string, Promise<Workflow | null>>;
+  /** 中にステップを持つステップ（loop / workflow）が中を動かすのに使う（runSequence。循環 import を避けて渡す） */
+  runSequence: (
+    steps: Step[],
+    context: JsonObject,
+    outputs: JsonObject,
+    runtime: Runtime,
+  ) => Promise<Sequence>;
 };
 
 /** ワークフローを上から動かすときの文脈 */
@@ -52,47 +59,4 @@ export function resolveItems(template: string, context: JsonObject, max: number)
     throw new StepError(`items が ${max} 件を超える（${items.length} 件）`, input);
   }
   return items;
-}
-
-export function elapsed(begin: number): number {
-  return Math.round(performance.now() - begin);
-}
-
-export function succeededResult(
-  step: Step,
-  input: JsonObject,
-  output: JsonValue,
-  begin: number,
-  redact: Redact,
-): StepResult {
-  return {
-    id: step.id,
-    type: step.type,
-    status: "succeeded",
-    input: redact(input),
-    output: redact(output),
-    durationMs: elapsed(begin),
-  };
-}
-
-export function failedResult(
-  step: Step,
-  caught: unknown,
-  begin: number,
-  redact: Redact,
-): StepResult {
-  const result: StepResult = {
-    id: step.id,
-    type: step.type,
-    status: "failed",
-    error: redact((caught as Error).message),
-    durationMs: elapsed(begin),
-  };
-  if (caught instanceof StepError) {
-    result.input = redact(caught.input);
-    if (caught.output !== undefined) {
-      result.output = redact(caught.output);
-    }
-  }
-  return result;
 }
