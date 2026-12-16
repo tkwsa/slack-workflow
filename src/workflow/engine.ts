@@ -409,7 +409,7 @@ const runStep = async (
         throw new StepError("投稿先チャンネルが決まらない（channel を指定する）", input);
       }
       if (deps.slack === null) {
-        throw new StepError("Slack が未設定（SLACK_BOT_TOKEN / SLACK_APP_TOKEN）", input);
+        throw new StepError("Slack が未設定（SLACK_BOT_TOKEN などの環境変数を確かめる）", input);
       }
       return { input, output: await deps.slack.postMessage({ channel, text, threadTs }) };
     }

@@ -5,10 +5,11 @@ import { createAnthropicLlm } from "./llm/anthropic.ts";
 import { limitConcurrency } from "./llm/limit.ts";
 import { Scheduler } from "./scheduler.ts";
 import { createBoltApp, registerHandlers } from "./slack/bolt.ts";
+import { slackConfigFromEnv } from "./slack/config.ts";
 import { createUiApp } from "./ui/app.ts";
 import type { EngineDeps } from "./workflow/engine.ts";
 import { RunHistory } from "./workflow/history.ts";
-import { createRunner } from "./workflow/runner.ts";
+import { createRunner, trackInFlight } from "./workflow/runner.ts";
 import { WorkflowStore } from "./workflow/store.ts";
 import { directoryFiles } from "./workflow/store-fs.ts";
 
@@ -18,6 +19,8 @@ const HOST = process.env.HOST ?? "127.0.0.1";
 const WORKFLOWS_DIR = resolve(process.env.WORKFLOWS_DIR ?? "workflows");
 // ワークフローから引ける環境変数。Slack のトークンなどを引けないよう、接頭辞で絞る
 const WORKFLOW_ENV_PREFIX = "WF_";
+// 停止の合図から実行中のワークフローを待つ時間（Cloud Run は SIGTERM から 10 秒で強制終了する）
+const SHUTDOWN_GRACE_MS = 8000;
 
 /** 未設定なら undefined（使う側の既定値になる）。正の整数でなければ起動を止める（上限の書き間違いで青天井にしない） */
 const positiveIntEnv = (name: string): number | undefined => {
@@ -38,8 +41,7 @@ const booleanEnv = (name: string): boolean => {
   throw new Error(`${name} は true か false にする（${raw}）`);
 };
 
-const botToken = process.env.SLACK_BOT_TOKEN ?? "";
-const appToken = process.env.SLACK_APP_TOKEN ?? "";
+const slackConfig = slackConfigFromEnv(process.env);
 
 const workflowEnv = Object.fromEntries(
   Object.entries(process.env).flatMap(([key, value]) =>
@@ -50,7 +52,7 @@ const workflowEnv = Object.fromEntries(
 await mkdir(WORKFLOWS_DIR, { recursive: true });
 const store = new WorkflowStore(directoryFiles(WORKFLOWS_DIR));
 const history = new RunHistory();
-const bolt = botToken !== "" && appToken !== "" ? createBoltApp({ botToken, appToken }) : null;
+const bolt = slackConfig.ok ? createBoltApp(slackConfig.config) : null;
 const engineDeps: EngineDeps = {
   slack: bolt?.poster ?? null,
   fetch,
@@ -59,7 +61,8 @@ const engineDeps: EngineDeps = {
   llmMaxCallsPerRun: positiveIntEnv("LLM_MAX_CALLS_PER_RUN"),
   workflows: (id) => store.workflow(id),
 };
-const run = createRunner(engineDeps, history);
+const inFlight = trackInFlight(createRunner(engineDeps, history));
+const { run } = inFlight;
 
 const scheduler = new Scheduler(run);
 scheduler.reload(await store.workflows());
@@ -84,18 +87,20 @@ const server = serve({ fetch: ui.fetch, port: PORT, hostname: HOST }, (info) => 
 });
 
 if (bolt === null) {
+  const missing = slackConfig.ok ? [] : slackConfig.missing;
   console.warn(
-    "[slack] SLACK_BOT_TOKEN / SLACK_APP_TOKEN が無いので Slack にはつながない（画面とテスト実行だけ動く）",
+    `[slack] ${missing.join(" / ")} が無いので Slack にはつながない（画面とテスト実行だけ動く）`,
   );
 } else {
   registerHandlers(bolt.app, store, run);
   try {
-    await bolt.app.init();
-    await bolt.app.start();
+    const started = await bolt.start();
     slackConnected = true;
-    console.info("[slack] Socket Mode で接続した");
+    console.info(`[slack] ${started}`);
   } catch (error) {
-    // トークンの誤りなどで Slack につながらなくても、画面とテスト実行は使えるようにする
+    // HTTP では受け口が開かないまま動き続けると Slack からのリクエストが全部落ちるので、起動を止めて基盤に再起動させる
+    if (slackConfig.ok && slackConfig.config.mode === "http") throw error;
+    // Socket Mode では、トークンの誤りなどで Slack につながらなくても、画面とテスト実行は使えるようにする
     engineDeps.slack = null;
     console.error("[slack] 接続できなかった（画面とテスト実行だけ動く）:", error);
   }
@@ -105,6 +110,8 @@ const shutdown = async (): Promise<void> => {
   scheduler.stop();
   server.close();
   if (slackConnected) await bolt?.app.stop();
+  // 動いているワークフローを、基盤が強制終了するまでの猶予の中で待つ
+  await inFlight.drain(SHUTDOWN_GRACE_MS);
   process.exit(0);
 };
 process.on("SIGINT", shutdown);
