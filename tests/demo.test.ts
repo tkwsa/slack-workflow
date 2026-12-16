@@ -30,7 +30,9 @@ describe("デモ", () => {
     const store = new WorkflowStore(memoryFiles(sources));
     const entries = await store.list();
     assert.ok(entries.length > 0);
-    for (const entry of entries) assert.equal(entry.ok, true, `${entry.id} が読めない`);
+    for (const entry of entries) {
+      assert.equal(entry.ok, true, `${entry.id} が読めない`);
+    }
   });
 
   it("画面は英語で出る", async () => {

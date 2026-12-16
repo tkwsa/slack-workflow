@@ -61,26 +61,45 @@ export type Messages = {
 const ja: Messages = {
   lang: "ja",
   dateLocale: "ja-JP",
-  slackStatus: (connected) => `Slack: ${connected ? "接続中" : "未接続（画面とテスト実行のみ）"}`,
-  command: (command) => `コマンド ${command}`,
-  message: (pattern) => `メッセージ /${pattern}/`,
-  mention: (pattern) => (pattern === undefined ? "メンション" : `メンション /${pattern}/`),
-  schedule: (cron, timezone) => `定期実行 ${cron}${timezone === undefined ? "" : ` (${timezone})`}`,
+  slackStatus(connected) {
+    return `Slack: ${connected ? "接続中" : "未接続（画面とテスト実行のみ）"}`;
+  },
+  command(command) {
+    return `コマンド ${command}`;
+  },
+  message(pattern) {
+    return `メッセージ /${pattern}/`;
+  },
+  mention(pattern) {
+    return pattern === undefined ? "メンション" : `メンション /${pattern}/`;
+  },
+  schedule(cron, timezone) {
+    return `定期実行 ${cron}${timezone === undefined ? "" : ` (${timezone})`}`;
+  },
   and: " かつ ",
   or: " または ",
   triggerChannel: "（トリガーのチャンネル）",
   replyInThread: "トリガーのスレッドに返信",
   filterCondition: "通す条件",
-  iterations: (count) => `要素ごとの結果（${count} 件）`,
-  iterationIndex: (index) => `${index} 件目`,
-  calls: (count) => `呼んだワークフローの結果（${count} ステップ）`,
+  iterations(count) {
+    return `要素ごとの結果（${count} 件）`;
+  },
+  iterationIndex(index) {
+    return `${index} 件目`;
+  },
+  calls(count) {
+    return `呼んだワークフローの結果（${count} ステップ）`;
+  },
   now: "（今）",
   listItem: "（要素そのもの）",
-  runMode: (mode) =>
-    mode === "test" ? "テスト（Slack へ投稿せず、GET 以外の http は送らない）" : "本番",
-  stoppedBy: (stepId) => `${stepId} で止まった`,
+  runMode(mode) {
+    return mode === "test" ? "テスト（Slack へ投稿せず、GET 以外の http は送らない）" : "本番";
+  },
+  stoppedBy(stepId) {
+    return `${stepId} で止まった`;
+  },
   onError: "失敗したとき（onError）",
-  skipCause: (cause) => {
+  skipCause(cause) {
     switch (cause.kind) {
       case "previous-failed":
         return "前のステップが失敗した";
@@ -94,7 +113,9 @@ const ja: Messages = {
   stepHeaders: ["ステップ", "状態", "時間", "入出力"],
   noRuns: "まだ実行していない",
   runHeaders: ["時刻", "ワークフロー", "種別", "状態"],
-  nextRun: (time) => `次回 ${time}`,
+  nextRun(time) {
+    return `次回 ${time}`;
+  },
   workflows: "ワークフロー",
   newWorkflow: "新しいワークフロー",
   readOnlyNote:
@@ -103,7 +124,9 @@ const ja: Messages = {
   testRunNoteReadOnly:
     "テスト実行は保存されている定義で動かす。slack.post は投稿せず、投稿内容だけを表示する。wait は待たない。http は GET だけ送り、ほかは送らない（sendInTest: true のステップは送る）。送らなかった http の出力は中身が空なので、それを読む後ろのステップは本番と違う結果になりうる。llm は実際にリクエストする。",
   workflowHeaders: ["id", "名前", "トリガー", "ステップ"],
-  definitionError: (errors) => `定義エラー: ${errors.join(" / ")}`,
+  definitionError(errors) {
+    return `定義エラー: ${errors.join(" / ")}`;
+  },
   recentRuns: "直近の実行",
   definition: "定義（YAML）",
   testInput: "テスト用のトリガー入力（JSON）",
@@ -113,10 +136,16 @@ const ja: Messages = {
   save: "保存",
   testRun: "テスト実行",
   testResult: "テスト結果",
-  runTitle: (workflowName) => `実行 ${workflowName}`,
-  runHeading: (workflowLink) => html`${workflowLink} の実行`,
+  runTitle(workflowName) {
+    return `実行 ${workflowName}`;
+  },
+  runHeading(workflowLink) {
+    return html`${workflowLink} の実行`;
+  },
   notFound: "見つからない",
-  notFoundBody: (backLink) => html`見つからない。${backLink("一覧へ戻る")}`,
+  notFoundBody(backLink) {
+    return html`見つからない。${backLink("一覧へ戻る")}`;
+  },
   saved: "保存した",
   payloadNotObject: "トリガー入力は JSON のオブジェクトにする",
   newWorkflowSource: `id: my-workflow
@@ -136,26 +165,45 @@ steps:
 const en: Messages = {
   lang: "en",
   dateLocale: "en-US",
-  slackStatus: (connected) =>
-    `Slack: ${connected ? "connected" : "not connected (UI and test runs only)"}`,
-  command: (command) => `Command ${command}`,
-  message: (pattern) => `Message /${pattern}/`,
-  mention: (pattern) => (pattern === undefined ? "Mention" : `Mention /${pattern}/`),
-  schedule: (cron, timezone) => `Schedule ${cron}${timezone === undefined ? "" : ` (${timezone})`}`,
+  slackStatus(connected) {
+    return `Slack: ${connected ? "connected" : "not connected (UI and test runs only)"}`;
+  },
+  command(command) {
+    return `Command ${command}`;
+  },
+  message(pattern) {
+    return `Message /${pattern}/`;
+  },
+  mention(pattern) {
+    return pattern === undefined ? "Mention" : `Mention /${pattern}/`;
+  },
+  schedule(cron, timezone) {
+    return `Schedule ${cron}${timezone === undefined ? "" : ` (${timezone})`}`;
+  },
   and: " and ",
   or: " or ",
   triggerChannel: "(the trigger's channel)",
   replyInThread: "Reply in the trigger's thread",
   filterCondition: "pass when",
-  iterations: (count) => `Results per item (${count})`,
-  iterationIndex: (index) => `Item ${index}`,
-  calls: (count) => `Results of the called workflow (${count} steps)`,
+  iterations(count) {
+    return `Results per item (${count})`;
+  },
+  iterationIndex(index) {
+    return `Item ${index}`;
+  },
+  calls(count) {
+    return `Results of the called workflow (${count} steps)`;
+  },
   now: "(now)",
   listItem: "(the item itself)",
-  runMode: (mode) => (mode === "test" ? "Test (no Slack posts, only GET http requests)" : "Live"),
-  stoppedBy: (stepId) => `Stopped at ${stepId}`,
+  runMode(mode) {
+    return mode === "test" ? "Test (no Slack posts, only GET http requests)" : "Live";
+  },
+  stoppedBy(stepId) {
+    return `Stopped at ${stepId}`;
+  },
   onError: "When a step fails (onError)",
-  skipCause: (cause) => {
+  skipCause(cause) {
     switch (cause.kind) {
       case "previous-failed":
         return "An earlier step failed";
@@ -169,7 +217,9 @@ const en: Messages = {
   stepHeaders: ["Step", "Status", "Time", "Input / output"],
   noRuns: "No runs yet",
   runHeaders: ["Time", "Workflow", "Kind", "Status"],
-  nextRun: (time) => `next ${time}`,
+  nextRun(time) {
+    return `next ${time}`;
+  },
   workflows: "Workflows",
   newWorkflow: "New workflow",
   readOnlyNote:
@@ -178,7 +228,9 @@ const en: Messages = {
   testRunNoteReadOnly:
     "Test runs use the saved definition. slack.post shows the message instead of posting it, and wait doesn't wait. http sends only GET requests unless a step sets sendInTest: true; steps that read an unsent request get an empty result, so they may behave differently than in a live run. llm makes real requests.",
   workflowHeaders: ["id", "Name", "Trigger", "Steps"],
-  definitionError: (errors) => `Invalid definition: ${errors.join(" / ")}`,
+  definitionError(errors) {
+    return `Invalid definition: ${errors.join(" / ")}`;
+  },
   recentRuns: "Recent runs",
   definition: "Definition (YAML)",
   testInput: "Trigger input for test runs (JSON)",
@@ -188,10 +240,16 @@ const en: Messages = {
   save: "Save",
   testRun: "Test run",
   testResult: "Test result",
-  runTitle: (workflowName) => `Run of ${workflowName}`,
-  runHeading: (workflowLink) => html`Run of ${workflowLink}`,
+  runTitle(workflowName) {
+    return `Run of ${workflowName}`;
+  },
+  runHeading(workflowLink) {
+    return html`Run of ${workflowLink}`;
+  },
   notFound: "Not found",
-  notFoundBody: (backLink) => html`Not found. ${backLink("Back to the list")}`,
+  notFoundBody(backLink) {
+    return html`Not found. ${backLink("Back to the list")}`;
+  },
   saved: "Saved",
   payloadNotObject: "The trigger input must be a JSON object",
   newWorkflowSource: `id: my-workflow

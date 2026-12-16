@@ -16,7 +16,7 @@ export interface WorkflowFiles {
 }
 
 /** メモリに定義を置く。ブラウザで動かすデモで使う */
-export const memoryFiles = (initial: Record<string, string>): WorkflowFiles => {
+export function memoryFiles(initial: Record<string, string>): WorkflowFiles {
   const sources = new Map(Object.entries(initial));
   return {
     async ids() {
@@ -26,27 +26,35 @@ export const memoryFiles = (initial: Record<string, string>): WorkflowFiles => {
       return sources.get(id) ?? null;
     },
     async create(id, source) {
-      if (sources.has(id)) return false;
+      if (sources.has(id)) {
+        return false;
+      }
       sources.set(id, source);
       return true;
     },
     async update(id, source) {
-      if (!sources.has(id)) return false;
+      if (!sources.has(id)) {
+        return false;
+      }
       sources.set(id, source);
       return true;
     },
   };
-};
+}
 
 /** 置き場所にある定義を id → YAML でまとめて読む（デモに埋め込むときに使う） */
-export const readAllFiles = async (files: WorkflowFiles): Promise<Record<string, string>> => {
+export async function readAllFiles(files: WorkflowFiles): Promise<Record<string, string>> {
   const entries = await Promise.all(
-    (await files.ids()).map(async (id) => [id, await files.read(id)] as const),
+    (await files.ids()).map(async function (id) {
+      return [id, await files.read(id)] as const;
+    }),
   );
   return Object.fromEntries(
-    entries.flatMap(([id, source]) => (source === null ? [] : [[id, source]])),
+    entries.flatMap(function ([id, source]) {
+      return source === null ? [] : [[id, source]];
+    }),
   );
-};
+}
 
 /** 定義を検証しながら読み書きする。置き場所は WorkflowFiles で差し替える */
 export class WorkflowStore {
@@ -59,13 +67,17 @@ export class WorkflowStore {
 
   async list(): Promise<WorkflowEntry[]> {
     const ids = (await this.#files.ids()).sort();
-    const entries = await Promise.all(ids.map((id) => this.get(id)));
-    return entries.filter((entry): entry is WorkflowEntry => entry !== null);
+    const entries = await Promise.all(ids.map(this.get, this));
+    return entries.filter(function (entry): entry is WorkflowEntry {
+      return entry !== null;
+    });
   }
 
   /** 定義が正しく読めたものだけを返す */
   async workflows(): Promise<Workflow[]> {
-    return (await this.list()).flatMap((entry) => (entry.ok ? [entry.workflow] : []));
+    return (await this.list()).flatMap(function (entry) {
+      return entry.ok ? [entry.workflow] : [];
+    });
   }
 
   /** 定義が正しく読めたものだけを返す（workflow ステップが呼ぶ先を引くのに使う） */
@@ -75,11 +87,17 @@ export class WorkflowStore {
   }
 
   async get(id: string): Promise<WorkflowEntry | null> {
-    if (!isWorkflowId(id)) return null;
+    if (!isWorkflowId(id)) {
+      return null;
+    }
     const source = await this.#files.read(id);
-    if (source === null) return null;
+    if (source === null) {
+      return null;
+    }
     const parsed = parseWorkflow(source);
-    if (!parsed.ok) return { id, source, ok: false, errors: parsed.errors };
+    if (!parsed.ok) {
+      return { id, source, ok: false, errors: parsed.errors };
+    }
     if (parsed.workflow.id !== id) {
       return {
         id,
@@ -94,7 +112,9 @@ export class WorkflowStore {
   /** 既存の定義を上書きする。id は変えられない */
   async update(id: string, source: string): Promise<ParseResult> {
     const parsed = parseWorkflow(source);
-    if (!parsed.ok) return parsed;
+    if (!parsed.ok) {
+      return parsed;
+    }
     if (parsed.workflow.id !== id) {
       return { ok: false, errors: [`id は「${id}」から変えられない`] };
     }
@@ -108,7 +128,9 @@ export class WorkflowStore {
   /** 新しい定義を作る。同じ id があれば失敗する */
   async create(source: string): Promise<ParseResult> {
     const parsed = parseWorkflow(source);
-    if (!parsed.ok) return parsed;
+    if (!parsed.ok) {
+      return parsed;
+    }
     const { id } = parsed.workflow;
     if (!(await this.#files.create(id, source))) {
       return { ok: false, errors: [`ワークフロー「${id}」はすでにある`] };
@@ -122,6 +144,8 @@ export class WorkflowStore {
   }
 
   async #notify(): Promise<void> {
-    for (const listener of this.#listeners) await listener();
+    for (const listener of this.#listeners) {
+      await listener();
+    }
   }
 }

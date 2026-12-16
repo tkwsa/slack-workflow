@@ -12,12 +12,16 @@ const MAX_REDIRECTS = 5;
 const { app } = await createDemoApp(DEMO_WORKFLOWS);
 
 /** デモの中を指す URL（/demo/#/...）なら、画面の中のパスにする */
-const toAppUrl = (url: URL): URL | null => {
-  if (url.origin !== location.origin || url.pathname !== ENTRY) return null;
+function toAppUrl(url: URL): URL | null {
+  if (url.origin !== location.origin || url.pathname !== ENTRY) {
+    return null;
+  }
   return new URL(url.hash.startsWith("#/") ? url.hash.slice(1) : "/", location.origin);
-};
+}
 
-const toBrowserPath = (url: URL): string => `${BASE}${url.pathname}${url.search}`;
+function toBrowserPath(url: URL): string {
+  return `${BASE}${url.pathname}${url.search}`;
+}
 
 const BANNER = `<div class="demo-banner">
   <strong>Demo</strong> &mdash; running entirely in your browser. Slack posts, HTTP calls and LLM
@@ -25,10 +29,14 @@ const BANNER = `<div class="demo-banner">
   <a href="/">About tasuki</a>
 </div>`;
 
-const render = (source: string): void => {
+function render(source: string): void {
   const page = new DOMParser().parseFromString(source, "text/html");
   document.title = page.title;
-  document.head.replaceChildren(...[...page.head.children].map((node) => document.adoptNode(node)));
+  document.head.replaceChildren(
+    ...[...page.head.children].map(function (node) {
+      return document.adoptNode(node);
+    }),
+  );
   // 画面の STYLE を持たないページ（例外時や 404）でもテーマが外れないよう、/theme.css も足し直す
   for (const href of ["/theme.css", `${ENTRY}demo.css`]) {
     const style = document.createElement("link");
@@ -49,13 +57,13 @@ const render = (source: string): void => {
   }
   document.body.insertAdjacentHTML("afterbegin", BANNER);
   window.scrollTo(0, 0);
-};
+}
 
 /**
  * 画面に依頼してその結果を描き、push なら URL を履歴に足す。リダイレクトは辿り、辿った先を履歴に足す。
  * リダイレクトしない POST（テスト実行など）は、再読み込みで送り直さないよう URL を変えない。
  */
-const show = async (request: Request, push: boolean): Promise<void> => {
+async function show(request: Request, push: boolean): Promise<void> {
   try {
     let url = new URL(request.url);
     let response = await app.fetch(request);
@@ -69,41 +77,52 @@ const show = async (request: Request, push: boolean): Promise<void> => {
       push = true;
     }
     render(await response.text());
-    if (push) window.history.pushState(null, "", toBrowserPath(url));
+    if (push) {
+      window.history.pushState(null, "", toBrowserPath(url));
+    }
   } catch (error) {
     render(`<!doctype html><title>Error</title><p>${String(error).replaceAll("<", "&lt;")}</p>`);
   }
-};
+}
 
-const current = (): Request =>
-  new Request(toAppUrl(new URL(location.href)) ?? new URL("/", location.origin));
+function current(): Request {
+  return new Request(toAppUrl(new URL(location.href)) ?? new URL("/", location.origin));
+}
 
-document.addEventListener("click", (event) => {
+document.addEventListener("click", function (event) {
   const link = (event.target as Element | null)?.closest("a");
-  if (link === null || link === undefined) return;
+  if (link === null || link === undefined) {
+    return;
+  }
   if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) {
     return;
   }
   const target = toAppUrl(new URL(link.href));
-  if (target === null) return;
+  if (target === null) {
+    return;
+  }
   event.preventDefault();
   void show(new Request(target), true);
 });
 
-document.addEventListener("submit", (event) => {
+document.addEventListener("submit", function (event) {
   const form = event.target as HTMLFormElement;
   const submitter = event.submitter as HTMLButtonElement | null;
   const action = submitter?.getAttribute("formaction") ?? form.getAttribute("action") ?? "";
   const target = toAppUrl(new URL(action, location.href));
-  if (target === null) return;
+  if (target === null) {
+    return;
+  }
   event.preventDefault();
   // 画面のフォームにファイルの入力は無いが、念のため文字列の値だけを送る
-  const fields = [...new FormData(form, submitter)].flatMap(([key, value]) =>
-    typeof value === "string" ? [[key, value]] : [],
-  );
+  const fields = [...new FormData(form, submitter)].flatMap(function ([key, value]) {
+    return typeof value === "string" ? [[key, value]] : [];
+  });
   void show(new Request(target, { method: "POST", body: new URLSearchParams(fields) }), false);
 });
 
-window.addEventListener("popstate", () => void show(current(), false));
+window.addEventListener("popstate", function () {
+  return void show(current(), false);
+});
 
 void show(current(), false);

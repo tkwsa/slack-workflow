@@ -46,11 +46,14 @@ details summary { cursor: pointer; }
 
 type Field = [string, string];
 
-export const formatJson = (value: unknown): string => JSON.stringify(value, null, 2);
+export function formatJson(value: unknown): string {
+  return JSON.stringify(value, null, 2);
+}
 
 /** 値があるときだけ項目にする */
-const opt = (key: string, value: string | undefined): Field[] =>
-  value === undefined ? [] : [[key, value]];
+function opt(key: string, value: string | undefined): Field[] {
+  return value === undefined ? [] : [[key, value]];
+}
 
 export type EditorState = {
   source: string;
@@ -62,8 +65,9 @@ export type EditorState = {
 
 /** 画面を描く関数。文言は messages で切り替える */
 /** readOnly なら、作成・保存の操作を出さず、定義は読むだけにする */
-export const createViews = (t: Messages, { readOnly = false }: { readOnly?: boolean } = {}) => {
-  const layout = (title: string, body: Html, slackConnected: boolean): Html => html`<!doctype html>
+export function createViews(t: Messages, { readOnly = false }: { readOnly?: boolean } = {}) {
+  function layout(title: string, body: Html, slackConnected: boolean): Html {
+    return html`<!doctype html>
     <html lang="${t.lang}">
       <head>
         <meta charset="utf-8" />
@@ -81,8 +85,9 @@ export const createViews = (t: Messages, { readOnly = false }: { readOnly?: bool
         ${body}
       </body>
     </html>`;
+  }
 
-  const describeTrigger = (trigger: Trigger): string => {
+  function describeTrigger(trigger: Trigger): string {
     switch (trigger.type) {
       case "command":
         return t.command(trigger.command);
@@ -93,18 +98,23 @@ export const createViews = (t: Messages, { readOnly = false }: { readOnly?: bool
       case "schedule":
         return t.schedule(trigger.cron, trigger.timezone);
     }
-  };
+  }
 
-  const describeComparison = ({ value, operator, operand }: Comparison): string =>
-    `${value} ${operator} ${String(operand)}`;
+  function describeComparison({ value, operator, operand }: Comparison): string {
+    return `${value} ${operator} ${String(operand)}`;
+  }
 
-  const describeCondition = (condition: Condition): string => {
-    if ("all" in condition) return condition.all.map(describeComparison).join(t.and);
-    if ("any" in condition) return condition.any.map(describeComparison).join(t.or);
+  function describeCondition(condition: Condition): string {
+    if ("all" in condition) {
+      return condition.all.map(describeComparison).join(t.and);
+    }
+    if ("any" in condition) {
+      return condition.any.map(describeComparison).join(t.or);
+    }
     return describeComparison(condition);
-  };
+  }
 
-  const typeFields = (step: Step): Field[] => {
+  function typeFields(step: Step): Field[] {
     switch (step.type) {
       case "template":
         return [["text", step.text]];
@@ -160,14 +170,16 @@ export const createViews = (t: Messages, { readOnly = false }: { readOnly?: bool
       case "loop":
         return [["items", step.items]];
     }
-  };
+  }
 
-  const stepFields = (step: Step): Field[] => [
-    ...opt("if", step.if === undefined ? undefined : describeCondition(step.if)),
-    ...typeFields(step),
-  ];
+  function stepFields(step: Step): Field[] {
+    return [
+      ...opt("if", step.if === undefined ? undefined : describeCondition(step.if)),
+      ...typeFields(step),
+    ];
+  }
 
-  const triggerFields = (trigger: Trigger): Field[] => {
+  function triggerFields(trigger: Trigger): Field[] {
     switch (trigger.type) {
       case "schedule":
         return [["channel", trigger.channel]];
@@ -177,63 +189,72 @@ export const createViews = (t: Messages, { readOnly = false }: { readOnly?: bool
       case "command":
         return [];
     }
-  };
+  }
 
-  const node = (
+  function node(
     label: string,
     title: string,
     fields: Field[],
     kind: string,
     children: Html | string = "",
-  ): Html =>
-    html`<div class="node ${kind}">
+  ): Html {
+    return html`<div class="node ${kind}">
       <span class="badge">${label}</span> <strong>${title}</strong>
       <dl>
-        ${fields.map(([key, value]) => html`<dt>${key}</dt><dd><code>${value}</code></dd>`)}
+        ${fields.map(function ([key, value]) {
+          return html`<dt>${key}</dt><dd><code>${value}</code></dd>`;
+        })}
       </dl>
       ${children}
     </div>`;
+  }
 
-  const stepNode = (step: Step): Html =>
-    node(
+  function stepNode(step: Step): Html {
+    return node(
       step.type,
       step.id,
       stepFields(step),
       "step",
       step.type === "loop"
         ? html`<div class="flow">
-            ${step.steps.map(
-              (inner, index) =>
-                html`${index === 0 ? "" : html`<span class="arrow">→</span>`}${stepNode(inner)}`,
-            )}
+            ${step.steps.map(function (inner, index) {
+              return html`${index === 0 ? "" : html`<span class="arrow">→</span>`}${stepNode(inner)}`;
+            })}
           </div>`
         : "",
     );
+  }
 
   /** トリガーからステップまでを左から右へ並べる。onError は下の段に並べる */
-  const flow = (workflow: Workflow): Html => html`<div class="flow">
+  function flow(workflow: Workflow): Html {
+    return html`<div class="flow">
       ${node("trigger", describeTrigger(workflow.trigger), triggerFields(workflow.trigger), "trigger")}
-      ${workflow.steps.map((step) => html`<span class="arrow">→</span>${stepNode(step)}`)}
+      ${workflow.steps.map(function (step) {
+        return html`<span class="arrow">→</span>${stepNode(step)}`;
+      })}
     </div>
     ${
       workflow.onError === undefined
         ? ""
         : html`<h3 class="muted">${t.onError}</h3>
           <div class="flow">
-            ${workflow.onError.map(
-              (step, index) =>
-                html`${index === 0 ? "" : html`<span class="arrow">→</span>`}${stepNode(step)}`,
-            )}
+            ${workflow.onError.map(function (step, index) {
+              return html`${index === 0 ? "" : html`<span class="arrow">→</span>`}${stepNode(step)}`;
+            })}
           </div>`
     }`;
+  }
 
-  const formatTime = (time: string | Date): string =>
-    new Date(time).toLocaleString(t.dateLocale, { hour12: false });
+  function formatTime(time: string | Date): string {
+    return new Date(time).toLocaleString(t.dateLocale, { hour12: false });
+  }
 
-  const skipText = (step: StepResult): string | undefined =>
-    step.skip === undefined ? step.reason : t.skipCause(step.skip);
+  function skipText(step: StepResult): string | undefined {
+    return step.skip === undefined ? step.reason : t.skipCause(step.skip);
+  }
 
-  const stepRow = (step: StepResult): Html => html`<tr>
+  function stepRow(step: StepResult): Html {
+    return html`<tr>
     <td><strong>${step.id}</strong><br /><span class="badge">${step.type}</span></td>
     <td class="${step.status}">
       ${step.status}${skipText(step) === undefined ? "" : html`<br /><span class="muted">${skipText(step)}</span>`}
@@ -245,12 +266,12 @@ export const createViews = (t: Messages, { readOnly = false }: { readOnly?: bool
         step.iterations === undefined
           ? ""
           : html`<details><summary>${t.iterations(step.iterations.length)}</summary>
-              ${step.iterations.map(
-                (iteration) => html`<div class="iteration">
+              ${step.iterations.map(function (iteration) {
+                return html`<div class="iteration">
                   <span class="muted">${t.iterationIndex(iteration.index)}</span> <code>${formatJson(iteration.item)}</code>
                   <table><tbody>${iteration.steps.map(stepRow)}</tbody></table>
-                </div>`,
-              )}
+                </div>`;
+              })}
             </details>`
       }
       ${
@@ -264,8 +285,10 @@ export const createViews = (t: Messages, { readOnly = false }: { readOnly?: bool
       ${step.output === undefined ? "" : html`<details open><summary>output</summary><pre>${formatJson(step.output)}</pre></details>`}
     </td>
   </tr>`;
+  }
 
-  const runDetail = (run: RunResult): Html => html`
+  function runDetail(run: RunResult): Html {
+    return html`
     <p>
       <span class="${run.status}">${run.status}</span>
       <span class="badge">${t.runMode(run.mode)}</span>
@@ -275,7 +298,9 @@ export const createViews = (t: Messages, { readOnly = false }: { readOnly?: bool
     </p>
     <details><summary>${t.triggerInput}</summary><pre>${formatJson(run.trigger)}</pre></details>
     <table>
-      <thead><tr>${t.stepHeaders.map((header) => html`<th>${header}</th>`)}</tr></thead>
+      <thead><tr>${t.stepHeaders.map(function (header) {
+        return html`<th>${header}</th>`;
+      })}</tr></thead>
       <tbody>${run.steps.map(stepRow)}</tbody>
     </table>
     ${
@@ -283,69 +308,83 @@ export const createViews = (t: Messages, { readOnly = false }: { readOnly?: bool
         ? ""
         : html`<h3>${t.onError}</h3>
           <table>
-            <thead><tr>${t.stepHeaders.map((header) => html`<th>${header}</th>`)}</tr></thead>
+            <thead><tr>${t.stepHeaders.map(function (header) {
+              return html`<th>${header}</th>`;
+            })}</tr></thead>
             <tbody>${run.onError.map(stepRow)}</tbody>
           </table>`
     }`;
+  }
 
-  const runList = (runs: RunResult[]): Html =>
-    runs.length === 0
+  function runList(runs: RunResult[]): Html {
+    return runs.length === 0
       ? html`<p class="muted">${t.noRuns}</p>`
       : html`<table>
-          <thead><tr>${t.runHeaders.map((header) => html`<th>${header}</th>`)}</tr></thead>
+          <thead><tr>${t.runHeaders.map(function (header) {
+            return html`<th>${header}</th>`;
+          })}</tr></thead>
           <tbody>
-            ${runs.map(
-              (run) => html`<tr>
+            ${runs.map(function (run) {
+              return html`<tr>
                 <td><a href="/runs/${run.id}">${formatTime(run.startedAt)}</a></td>
                 <td><a href="/workflows/${run.workflowId}">${run.workflowName}</a></td>
                 <td>${run.mode} / ${run.source}</td>
                 <td class="${run.status}">${run.status}</td>
-              </tr>`,
-            )}
+              </tr>`;
+            })}
           </tbody>
         </table>`;
+  }
 
-  const indexPage = (props: {
+  function indexPage(props: {
     entries: WorkflowEntry[];
     runs: RunResult[];
     jobs: ScheduledJob[];
     slackConnected: boolean;
-  }): Html => {
-    const nextRun = (id: string): string => {
-      const job = props.jobs.find((item) => item.workflowId === id);
+  }): Html {
+    function nextRun(id: string): string {
+      const job = props.jobs.find(function (item) {
+        return item.workflowId === id;
+      });
       return job?.nextRun ? t.nextRun(formatTime(job.nextRun)) : "";
-    };
+    }
     return layout(
       t.workflows,
       html`
         ${readOnly ? "" : html`<div class="actions"><a href="/new"><button class="primary">${t.newWorkflow}</button></a></div>`}
         <h2>${t.workflows}</h2>
         <table>
-          <thead><tr>${t.workflowHeaders.map((header) => html`<th>${header}</th>`)}</tr></thead>
+          <thead><tr>${t.workflowHeaders.map(function (header) {
+            return html`<th>${header}</th>`;
+          })}</tr></thead>
           <tbody>
-            ${props.entries.map((entry) =>
-              entry.ok
+            ${props.entries.map(function (entry) {
+              return entry.ok
                 ? html`<tr>
                     <td><a href="/workflows/${entry.id}">${entry.id}</a></td>
                     <td>${entry.workflow.name}</td>
                     <td>${describeTrigger(entry.workflow.trigger)} <span class="muted">${nextRun(entry.id)}</span></td>
-                    <td>${entry.workflow.steps.map((step) => step.type).join(" → ")}</td>
+                    <td>${entry.workflow.steps
+                      .map(function (step) {
+                        return step.type;
+                      })
+                      .join(" → ")}</td>
                   </tr>`
                 : html`<tr>
                     <td><a href="/workflows/${entry.id}">${entry.id}</a></td>
                     <td colspan="3" class="failed">${t.definitionError(entry.errors)}</td>
-                  </tr>`,
-            )}
+                  </tr>`;
+            })}
           </tbody>
         </table>
         <h2>${t.recentRuns}</h2>
         ${runList(props.runs)}`,
       props.slackConnected,
     );
-  };
+  }
 
   /** id が null なら新規作成画面 */
-  const editorPage = (props: {
+  function editorPage(props: {
     id: string | null;
     workflow: Workflow | null;
     state: EditorState;
@@ -353,7 +392,7 @@ export const createViews = (t: Messages, { readOnly = false }: { readOnly?: bool
     slackConnected: boolean;
     /** テスト実行で何が実際に起きるかの説明。省略時は t.testRunNote */
     testRunNote?: string;
-  }): Html => {
+  }): Html {
     const { id, workflow, state } = props;
     const base = id === null ? "/new" : `/workflows/${id}`;
     const title = workflow?.name ?? id ?? t.newWorkflow;
@@ -366,7 +405,9 @@ export const createViews = (t: Messages, { readOnly = false }: { readOnly?: bool
         ${
           state.errors === undefined
             ? ""
-            : html`<div class="errors"><ul>${state.errors.map((error) => html`<li>${error}</li>`)}</ul></div>`
+            : html`<div class="errors"><ul>${state.errors.map(function (error) {
+                return html`<li>${error}</li>`;
+              })}</ul></div>`
         }
         ${readOnly ? html`<p class="muted">${t.readOnlyNote}</p>` : ""}
         ${workflow === null ? "" : flow(workflow)}
@@ -395,24 +436,28 @@ export const createViews = (t: Messages, { readOnly = false }: { readOnly?: bool
         ${id === null ? "" : html`<h2>${t.recentRuns}</h2>${runList(props.runs)}`}`,
       props.slackConnected,
     );
-  };
+  }
 
-  const runPage = (run: RunResult, slackConnected: boolean): Html =>
-    layout(
+  function runPage(run: RunResult, slackConnected: boolean): Html {
+    return layout(
       t.runTitle(run.workflowName),
       html`<h2>${t.runHeading(html`<a href="/workflows/${run.workflowId}">${run.workflowName}</a>`)}</h2>
         ${runDetail(run)}`,
       slackConnected,
     );
+  }
 
-  const notFoundPage = (slackConnected: boolean): Html =>
-    layout(
+  function notFoundPage(slackConnected: boolean): Html {
+    return layout(
       t.notFound,
-      html`<p>${t.notFoundBody((label) => html`<a href="/">${label}</a>`)}</p>`,
+      html`<p>${t.notFoundBody(function (label) {
+        return html`<a href="/">${label}</a>`;
+      })}</p>`,
       slackConnected,
     );
+  }
 
   return { indexPage, editorPage, runPage, notFoundPage };
-};
+}
 
 export type Views = ReturnType<typeof createViews>;

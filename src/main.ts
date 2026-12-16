@@ -23,30 +23,36 @@ const WORKFLOW_ENV_PREFIX = "WF_";
 const SHUTDOWN_GRACE_MS = 8000;
 
 /** 未設定なら undefined（使う側の既定値になる）。正の整数でなければ起動を止める（上限の書き間違いで青天井にしない） */
-const positiveIntEnv = (name: string): number | undefined => {
+function positiveIntEnv(name: string): number | undefined {
   const raw = process.env[name];
-  if (raw === undefined || raw === "") return undefined;
+  if (raw === undefined || raw === "") {
+    return undefined;
+  }
   const value = Number(raw);
   if (!Number.isInteger(value) || value <= 0) {
     throw new Error(`${name} は正の整数にする（${raw}）`);
   }
   return value;
-};
+}
 
 /** 未設定なら false。true / false 以外は起動を止める（書き間違いで編集できる画面にしない） */
-const booleanEnv = (name: string): boolean => {
+function booleanEnv(name: string): boolean {
   const raw = process.env[name] ?? "";
-  if (raw === "" || raw === "false") return false;
-  if (raw === "true") return true;
+  if (raw === "" || raw === "false") {
+    return false;
+  }
+  if (raw === "true") {
+    return true;
+  }
   throw new Error(`${name} は true か false にする（${raw}）`);
-};
+}
 
 const slackConfig = slackConfigFromEnv(process.env);
 
 const workflowEnv = Object.fromEntries(
-  Object.entries(process.env).flatMap(([key, value]) =>
-    key.startsWith(WORKFLOW_ENV_PREFIX) && value !== undefined ? [[key, value]] : [],
-  ),
+  Object.entries(process.env).flatMap(function ([key, value]) {
+    return key.startsWith(WORKFLOW_ENV_PREFIX) && value !== undefined ? [[key, value]] : [];
+  }),
 );
 
 await mkdir(WORKFLOWS_DIR, { recursive: true });
@@ -59,17 +65,23 @@ const engineDeps: EngineDeps = {
   env: workflowEnv,
   llm: limitConcurrency(createAnthropicLlm(), positiveIntEnv("LLM_MAX_CONCURRENCY")),
   llmMaxCallsPerRun: positiveIntEnv("LLM_MAX_CALLS_PER_RUN"),
-  workflows: (id) => store.workflow(id),
+  workflows(id) {
+    return store.workflow(id);
+  },
 };
 const inFlight = trackInFlight(createRunner(engineDeps, history));
 const { run } = inFlight;
 
 const scheduler = new Scheduler(run);
 scheduler.reload(await store.workflows());
-store.onChange(async () => scheduler.reload(await store.workflows()));
+store.onChange(async function () {
+  return scheduler.reload(await store.workflows());
+});
 
 const allowedHosts = [`127.0.0.1:${PORT}`, `localhost:${PORT}`, `[::1]:${PORT}`];
-if (!allowedHosts.includes(`${HOST}:${PORT}`)) allowedHosts.push(`${HOST}:${PORT}`);
+if (!allowedHosts.includes(`${HOST}:${PORT}`)) {
+  allowedHosts.push(`${HOST}:${PORT}`);
+}
 
 // 画面は Slack の接続を待たずに起動する（Slack に出られなくても画面とテスト実行は使える）
 let slackConnected = false;
@@ -77,12 +89,16 @@ const ui = createUiApp({
   store,
   history,
   run,
-  jobs: () => scheduler.jobs(),
-  slackConnected: () => slackConnected,
+  jobs() {
+    return scheduler.jobs();
+  },
+  slackConnected() {
+    return slackConnected;
+  },
   allowedHosts,
   readOnly: booleanEnv("UI_READ_ONLY"),
 });
-const server = serve({ fetch: ui.fetch, port: PORT, hostname: HOST }, (info) => {
+const server = serve({ fetch: ui.fetch, port: PORT, hostname: HOST }, function (info) {
   console.info(`[ui] http://${HOST}:${info.port} （定義: ${WORKFLOWS_DIR}）`);
 });
 
@@ -99,20 +115,24 @@ if (bolt === null) {
     console.info(`[slack] ${started}`);
   } catch (error) {
     // HTTP では受け口が開かないまま動き続けると Slack からのリクエストが全部落ちるので、起動を止めて基盤に再起動させる
-    if (slackConfig.ok && slackConfig.config.mode === "http") throw error;
+    if (slackConfig.ok && slackConfig.config.mode === "http") {
+      throw error;
+    }
     // Socket Mode では、トークンの誤りなどで Slack につながらなくても、画面とテスト実行は使えるようにする
     engineDeps.slack = null;
     console.error("[slack] 接続できなかった（画面とテスト実行だけ動く）:", error);
   }
 }
 
-const shutdown = async (): Promise<void> => {
+async function shutdown(): Promise<void> {
   scheduler.stop();
   server.close();
-  if (slackConnected) await bolt?.app.stop();
+  if (slackConnected) {
+    await bolt?.app.stop();
+  }
   // 動いているワークフローを、基盤が強制終了するまでの猶予の中で待つ
   await inFlight.drain(SHUTDOWN_GRACE_MS);
   process.exit(0);
-};
+}
 process.on("SIGINT", shutdown);
 process.on("SIGTERM", shutdown);

@@ -9,36 +9,40 @@ export type JsonObject = { [key: string]: JsonValue };
 const ID_PATTERN = /^[a-z0-9][a-z0-9-]*$/;
 
 /** ワークフロー id はファイル名にも使うので、この形だけを許す */
-export const isWorkflowId = (value: string): boolean => ID_PATTERN.test(value);
+export function isWorkflowId(value: string): boolean {
+  return ID_PATTERN.test(value);
+}
 
-const isValidRegExp = (pattern: string): boolean => {
+function isValidRegExp(pattern: string): boolean {
   try {
     new RegExp(pattern);
     return true;
   } catch {
     return false;
   }
-};
+}
 
-const isValidCron = (expression: string, timezone: string | undefined): boolean => {
+function isValidCron(expression: string, timezone: string | undefined): boolean {
   try {
     // croner は不正なタイムゾーンを登録時には弾かないので、先に確かめる
-    if (timezone !== undefined && !isValidTimeZone(timezone)) return false;
+    if (timezone !== undefined && !isValidTimeZone(timezone)) {
+      return false;
+    }
     new Cron(expression, { paused: true, timezone }).stop();
     return true;
   } catch {
     return false;
   }
-};
+}
 
-const isValidTimeZone = (timezone: string): boolean => {
+function isValidTimeZone(timezone: string): boolean {
   try {
     new Intl.DateTimeFormat("en-US", { timeZone: timezone });
     return true;
   } catch {
     return false;
   }
-};
+}
 
 const regExpPattern = z.string().min(1).refine(isValidRegExp, "正規表現として不正");
 
@@ -65,10 +69,15 @@ const triggerSchema = z.discriminatedUnion("type", [
       timezone: z.string().optional(),
       channel: z.string().min(1),
     })
-    .refine((trigger) => isValidCron(trigger.cron, trigger.timezone), {
-      message: "cron 式またはタイムゾーンが不正",
-      path: ["cron"],
-    }),
+    .refine(
+      function (trigger) {
+        return isValidCron(trigger.cron, trigger.timezone);
+      },
+      {
+        message: "cron 式またはタイムゾーンが不正",
+        path: ["cron"],
+      },
+    ),
 ]);
 
 const idSchema = z.string().regex(ID_PATTERN, "英小文字・数字・ハイフンにする");
@@ -105,17 +114,27 @@ const comparisonSchema = z
   })
   .strict()
   .refine(
-    (comparison) => COMPARISON_OPERATORS.filter((op) => comparison[op] !== undefined).length === 1,
+    function (comparison) {
+      return (
+        COMPARISON_OPERATORS.filter(function (op) {
+          return comparison[op] !== undefined;
+        }).length === 1
+      );
+    },
     { message: `比べ方を 1 つだけ書く（${COMPARISON_OPERATORS.join(" / ")}）` },
   )
-  .transform(({ value, ...operators }): Comparison => {
+  .transform(function ({ value, ...operators }): Comparison {
     for (const operator of TEXT_OPERATORS) {
       const operand = operators[operator];
-      if (operand !== undefined) return { value, operator, operand };
+      if (operand !== undefined) {
+        return { value, operator, operand };
+      }
     }
     for (const operator of NUMBER_OPERATORS) {
       const operand = operators[operator];
-      if (operand !== undefined) return { value, operator, operand };
+      if (operand !== undefined) {
+        return { value, operator, operand };
+      }
     }
     // refine で 1 つだけあると確かめたので、残りは exists
     return { value, operator: "exists", operand: operators.exists === true };
@@ -178,8 +197,11 @@ const basicStepSchemas = [
       pluck: pathSchema.optional(),
     })
     .refine(
-      (step) =>
-        [step.unique, step.sort, step.limit, step.pluck].some((value) => value !== undefined),
+      function (step) {
+        return [step.unique, step.sort, step.limit, step.pluck].some(function (value) {
+          return value !== undefined;
+        });
+      },
       { message: "unique / sort / limit / pluck のどれかを書く" },
     ),
   z.object({
@@ -248,21 +270,21 @@ const workflowSchema = z
     /** steps のどれかが失敗したときだけ、上から順に動かすステップ。`error.stepId` `error.message` を引ける */
     onError: z.array(stepSchema).min(1).optional(),
   })
-  .superRefine((workflow, ctx) => {
+  .superRefine(function (workflow, ctx) {
     // loop の中のステップも `steps.<id>` で引くので、全体で重複させない
     const seen = new Set<string>();
-    const check = (id: string, path: (string | number)[]): void => {
+    function check(id: string, path: (string | number)[]): void {
       if (seen.has(id)) {
         ctx.addIssue({ code: "custom", message: `ステップ id「${id}」が重複している`, path });
       }
       seen.add(id);
-    };
+    }
     // onError のステップも steps の出力と同じ `steps.<id>` に書くので、合わせて重複させない
     for (const key of ["steps", "onError"] as const) {
-      (workflow[key] ?? []).forEach((step, index) => {
+      (workflow[key] ?? []).forEach(function (step, index) {
         check(step.id, [key, index, "id"]);
         if (step.type === "loop") {
-          step.steps.forEach((inner, innerIndex) => {
+          step.steps.forEach(function (inner, innerIndex) {
             check(inner.id, [key, index, "steps", innerIndex, "id"]);
           });
         }
@@ -286,7 +308,7 @@ export type LlmEffort = NonNullable<Extract<BasicStep, { type: "llm" }>["effort"
 export type ParseResult = { ok: true; workflow: Workflow } | { ok: false; errors: string[] };
 
 /** YAML 文字列をワークフロー定義として読み、検証する */
-export const parseWorkflow = (source: string): ParseResult => {
+export function parseWorkflow(source: string): ParseResult {
   let raw: JsonValue;
   try {
     raw = parseYaml(source) as JsonValue;
@@ -294,12 +316,14 @@ export const parseWorkflow = (source: string): ParseResult => {
     return { ok: false, errors: [`YAML の構文エラー: ${(error as Error).message}`] };
   }
   const result = workflowSchema.safeParse(raw);
-  if (result.success) return { ok: true, workflow: result.data };
+  if (result.success) {
+    return { ok: true, workflow: result.data };
+  }
   return {
     ok: false,
-    errors: result.error.issues.map((issue) => {
+    errors: result.error.issues.map(function (issue) {
       const path = issue.path.join(".");
       return path === "" ? issue.message : `${path}: ${issue.message}`;
     }),
   };
-};
+}

@@ -17,14 +17,17 @@ export class Scheduler {
   /** いまの定義で登録し直す。定義を保存したときに呼ぶ */
   reload(workflows: Workflow[]): void {
     this.stop();
+    const run = this.#run;
     for (const workflow of workflows) {
       const { trigger } = workflow;
-      if (trigger.type !== "schedule") continue;
+      if (trigger.type !== "schedule") {
+        continue;
+      }
       const job = new Cron(
         trigger.cron,
         { timezone: trigger.timezone, protect: true },
-        async () => {
-          await this.#run(workflow, scheduleInput(trigger), { mode: "live", source: "schedule" });
+        async function () {
+          await run(workflow, scheduleInput(trigger), { mode: "live", source: "schedule" });
         },
       );
       this.#jobs.push({ workflowId: workflow.id, job });
@@ -33,11 +36,15 @@ export class Scheduler {
 
   /** 登録中のジョブと次回実行時刻 */
   jobs(): ScheduledJob[] {
-    return this.#jobs.map(({ workflowId, job }) => ({ workflowId, nextRun: job.nextRun() }));
+    return this.#jobs.map(function ({ workflowId, job }) {
+      return { workflowId, nextRun: job.nextRun() };
+    });
   }
 
   stop(): void {
-    for (const { job } of this.#jobs) job.stop();
+    for (const { job } of this.#jobs) {
+      job.stop();
+    }
     this.#jobs = [];
   }
 }

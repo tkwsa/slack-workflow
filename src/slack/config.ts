@@ -10,20 +10,27 @@ export type SlackConfigResult =
 const DEFAULT_HTTP_PORT = 3001;
 const DEFAULT_UI_PORT = 3000;
 
-const value = (env: Record<string, string | undefined>, name: string): string => env[name] ?? "";
+function value(env: Record<string, string | undefined>, name: string): string {
+  return env[name] ?? "";
+}
 
-const missingOf = (env: Record<string, string | undefined>, names: string[]): string[] =>
-  names.filter((name) => value(env, name) === "");
+function missingOf(env: Record<string, string | undefined>, names: string[]): string[] {
+  return names.filter(function (name) {
+    return value(env, name) === "";
+  });
+}
 
 /**
  * 環境変数から Slack の設定を読む。
  * SLACK_MODE やポートの書き間違いは、気づかずに別のつなぎ方で動いたり受け口が開かなかったりしないよう起動を止める
  */
-export const slackConfigFromEnv = (env: Record<string, string | undefined>): SlackConfigResult => {
+export function slackConfigFromEnv(env: Record<string, string | undefined>): SlackConfigResult {
   const mode = value(env, "SLACK_MODE") === "" ? "socket" : value(env, "SLACK_MODE");
   if (mode === "socket") {
     const missing = missingOf(env, ["SLACK_BOT_TOKEN", "SLACK_APP_TOKEN"]);
-    if (missing.length > 0) return { ok: false, missing };
+    if (missing.length > 0) {
+      return { ok: false, missing };
+    }
     return {
       ok: true,
       config: {
@@ -35,7 +42,9 @@ export const slackConfigFromEnv = (env: Record<string, string | undefined>): Sla
   }
   if (mode === "http") {
     const missing = missingOf(env, ["SLACK_BOT_TOKEN", "SLACK_SIGNING_SECRET"]);
-    if (missing.length > 0) return { ok: false, missing };
+    if (missing.length > 0) {
+      return { ok: false, missing };
+    }
     const rawPort = value(env, "SLACK_PORT");
     const port = rawPort === "" ? DEFAULT_HTTP_PORT : Number(rawPort);
     if (!Number.isInteger(port) || port <= 0 || port > 65_535) {
@@ -58,4 +67,4 @@ export const slackConfigFromEnv = (env: Record<string, string | undefined>): Sla
     };
   }
   throw new Error(`SLACK_MODE は socket か http にする（${mode}）`);
-};
+}

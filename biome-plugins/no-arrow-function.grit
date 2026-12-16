@@ -1,0 +1,5 @@
+language js
+
+JsArrowFunctionExpression() as $arrow where {
+  register_diagnostic(span=$arrow, message="Use a function declaration or function expression instead of an arrow function.")
+}

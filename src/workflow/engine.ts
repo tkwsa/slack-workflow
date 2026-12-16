@@ -36,13 +36,18 @@ export const dryRunSlack: SlackPoster = {
 /** dry-run なら実際には待たない */
 export type Sleep = (ms: number) => Promise<{ dryRun?: true }>;
 
-const realSleep: Sleep = (ms) =>
-  new Promise((done) => {
-    setTimeout(() => done({}), ms);
+const realSleep: Sleep = function (ms) {
+  return new Promise(function (done) {
+    setTimeout(function () {
+      return done({});
+    }, ms);
   });
+};
 
 /** 待たずに終える。テスト実行で使う */
-export const dryRunSleep: Sleep = async () => ({ dryRun: true });
+export const dryRunSleep: Sleep = async function () {
+  return { dryRun: true };
+};
 
 export type LlmRequest = {
   model: string;
@@ -91,7 +96,7 @@ export type EngineDeps = {
 export type SkipCause =
   { kind: "previous-failed" } | { kind: "stopped"; by: string } | { kind: "condition-false" };
 
-const describeSkip = (cause: SkipCause): string => {
+function describeSkip(cause: SkipCause): string {
   switch (cause.kind) {
     case "previous-failed":
       return "前のステップが失敗した";
@@ -100,7 +105,7 @@ const describeSkip = (cause: SkipCause): string => {
     case "condition-false":
       return "if の条件を満たさない";
   }
-};
+}
 
 export type StepResult = {
   id: string;
@@ -165,15 +170,17 @@ class StepError extends Error {
   }
 }
 
-const readBody = async (response: Response): Promise<JsonValue> => {
+async function readBody(response: Response): Promise<JsonValue> {
   const text = await response.text();
-  if (!(response.headers.get("content-type") ?? "").includes("json")) return text;
+  if (!(response.headers.get("content-type") ?? "").includes("json")) {
+    return text;
+  }
   try {
     return JSON.parse(text) as JsonValue;
   } catch {
     return text;
   }
-};
+}
 
 const SECRET_MASK = "***";
 
@@ -184,31 +191,49 @@ type Redact = <T extends JsonValue>(value: T) => T;
  * env の値を、実行結果（画面とログに出る）で伏せ字にする。
  * url / json フィルタでエスケープされた形も伏せる。短い値は誤爆が多いので対象にしない。
  */
-const redactor = (env: Record<string, string>): Redact => {
+function redactor(env: Record<string, string>): Redact {
   const secrets = [
     ...new Set(
       Object.values(env)
-        .filter((value) => value.length >= 4)
-        .flatMap((value) => [value, encodeURIComponent(value), JSON.stringify(value).slice(1, -1)]),
+        .filter(function (value) {
+          return value.length >= 4;
+        })
+        .flatMap(function (value) {
+          return [value, encodeURIComponent(value), JSON.stringify(value).slice(1, -1)];
+        }),
     ),
-  ].sort((a, b) => b.length - a.length); // 包含関係があっても一部が残らないよう、長い順
-  const redactText = (text: string): string =>
-    secrets.reduce((masked, secret) => masked.replaceAll(secret, SECRET_MASK), text);
-  const redactValue = (value: JsonValue): JsonValue => {
-    if (typeof value === "string") return redactText(value);
-    if (Array.isArray(value)) return value.map(redactValue);
+  ].sort(function (a, b) {
+    return b.length - a.length;
+  }); // 包含関係があっても一部が残らないよう、長い順
+  function redactText(text: string): string {
+    return secrets.reduce(function (masked, secret) {
+      return masked.replaceAll(secret, SECRET_MASK);
+    }, text);
+  }
+  function redactValue(value: JsonValue): JsonValue {
+    if (typeof value === "string") {
+      return redactText(value);
+    }
+    if (Array.isArray(value)) {
+      return value.map(redactValue);
+    }
     if (value !== null && typeof value === "object") {
       return Object.fromEntries(
-        Object.entries(value).map(([key, item]) => [key, redactValue(item)]),
+        Object.entries(value).map(function ([key, item]) {
+          return [key, redactValue(item)];
+        }),
       );
     }
     return value;
+  }
+  return function <T extends JsonValue>(value: T): T {
+    return redactValue(value) as T;
   };
-  return <T extends JsonValue>(value: T): T => redactValue(value) as T;
-};
+}
 
-const stringOrUndefined = (value: JsonValue | undefined): string | undefined =>
-  typeof value === "string" && value !== "" ? value : undefined;
+function stringOrUndefined(value: JsonValue | undefined): string | undefined {
+  return typeof value === "string" && value !== "" ? value : undefined;
+}
 
 type Runtime = {
   deps: EngineDeps;
@@ -224,53 +249,67 @@ type Runtime = {
 };
 
 /** ワークフローを上から動かすときの文脈 */
-const rootContext = (trigger: JsonObject, outputs: JsonObject, env: JsonValue): JsonObject => ({
-  trigger,
-  steps: outputs,
-  env,
-});
+function rootContext(trigger: JsonObject, outputs: JsonObject, env: JsonValue): JsonObject {
+  return {
+    trigger,
+    steps: outputs,
+    env,
+  };
+}
 
 /** 配列になるテンプレートを描画し、配列で max 件以内であることを確かめる */
-const resolveItems = (template: string, context: JsonObject, max: number): JsonValue[] => {
+function resolveItems(template: string, context: JsonObject, max: number): JsonValue[] {
   const items = resolve(template, context);
   const input: JsonObject = { items };
-  if (!Array.isArray(items)) throw new StepError("items が配列にならない", input);
+  if (!Array.isArray(items)) {
+    throw new StepError("items が配列にならない", input);
+  }
   if (items.length > max) {
     throw new StepError(`items が ${max} 件を超える（${items.length} 件）`, input);
   }
   return items;
-};
+}
 
 /** パスを省けば要素そのもの、書けば要素の中の値 */
-const pick = (item: JsonValue, path: string | undefined): JsonValue =>
-  path === undefined ? item : (lookup({ item }, `item.${path}`) ?? null);
+function pick(item: JsonValue, path: string | undefined): JsonValue {
+  return path === undefined ? item : (lookup({ item }, `item.${path}`) ?? null);
+}
 
 /** 文字列はそのまま、それ以外は JSON にして比べる */
-const textKey = (value: JsonValue): string =>
-  typeof value === "string" ? value : JSON.stringify(value);
+function textKey(value: JsonValue): string {
+  return typeof value === "string" ? value : JSON.stringify(value);
+}
 
 /**
  * 数値は数値より前に並べて大小で、文字列どうしは符号位置で比べる（型が混ざっても順序が一貫する）。
  * 順序は実行環境の言語に依らない
  */
-const compareKeys = (a: number | string, b: number | string): number => {
-  if (typeof a === "number" && typeof b === "number") return a - b;
-  if (typeof a === "number") return -1;
-  if (typeof b === "number") return 1;
+function compareKeys(a: number | string, b: number | string): number {
+  if (typeof a === "number" && typeof b === "number") {
+    return a - b;
+  }
+  if (typeof a === "number") {
+    return -1;
+  }
+  if (typeof b === "number") {
+    return 1;
+  }
   return a < b ? -1 : a > b ? 1 : 0;
-};
+}
 
 type ListStep = Extract<LeafStep, { type: "list" }>;
 
 /** list: 重複を除く → 並べ替える → 件数を絞る → 値を取り出す、の順に当てる */
-const transformList = (step: ListStep, items: JsonValue[]): JsonValue[] => {
+function transformList(step: ListStep, items: JsonValue[]): JsonValue[] {
   let result = items;
   if (step.unique !== undefined) {
     const path = step.unique === true ? undefined : step.unique;
     const seen = new Set<string>();
-    result = result.filter((item) => {
+    result = result.filter(function (item) {
       const key = JSON.stringify(pick(item, path));
-      if (seen.has(key)) return false;
+      if (seen.has(key)) {
+        return false;
+      }
       seen.add(key);
       return true;
     });
@@ -279,26 +318,32 @@ const transformList = (step: ListStep, items: JsonValue[]): JsonValue[] => {
     const { by, order } = step.sort;
     const sign = order === "desc" ? -1 : 1;
     // 比べるたびに取り出さないよう、キーは要素ごとに 1 回だけ作る
-    const keyed = result.map((item) => {
+    const keyed = result.map(function (item) {
       const key = pick(item, by);
       return { item, key: key === null || typeof key === "number" ? key : textKey(key) };
     });
-    keyed.sort(({ key: left }, { key: right }) => {
+    keyed.sort(function ({ key: left }, { key: right }) {
       // 値の無い要素は、昇順でも降順でも後ろに回す
       if (left === null || right === null) {
         return (left === null ? 1 : 0) - (right === null ? 1 : 0);
       }
       return sign * compareKeys(left, right);
     });
-    result = keyed.map(({ item }) => item);
+    result = keyed.map(function ({ item }) {
+      return item;
+    });
   }
-  if (step.limit !== undefined) result = result.slice(0, step.limit);
+  if (step.limit !== undefined) {
+    result = result.slice(0, step.limit);
+  }
   if (step.pluck !== undefined) {
     const path = step.pluck;
-    result = result.map((item) => pick(item, path));
+    result = result.map(function (item) {
+      return pick(item, path);
+    });
   }
   return result;
-};
+}
 
 const UNIX_SECONDS = /^\d+(\.\d+)?$/;
 /** 時差を書いた ISO 8601（末尾が Z か ±hh:mm） */
@@ -308,16 +353,20 @@ const ISO_WITH_OFFSET = /^\d{4}-\d{2}-\d{2}T[\d:.]+(Z|[+-]\d{2}:?\d{2})$/i;
  * 時差付きの ISO 8601 か、UNIX 秒（Slack の ts の形も含む）を読む。
  * 時差の無い日時はサーバー（デモでは見ている人）の時刻で読まれてずれるので受け付けない
  */
-const parseDate = (text: string): Date | null => {
+function parseDate(text: string): Date | null {
   const trimmed = text.trim();
-  if (UNIX_SECONDS.test(trimmed)) return new Date(Number(trimmed) * 1000);
-  if (!ISO_WITH_OFFSET.test(trimmed)) return null;
+  if (UNIX_SECONDS.test(trimmed)) {
+    return new Date(Number(trimmed) * 1000);
+  }
+  if (!ISO_WITH_OFFSET.test(trimmed)) {
+    return null;
+  }
   const date = new Date(trimmed);
   return Number.isNaN(date.getTime()) ? null : date;
-};
+}
 
 /** 日時をタイムゾーンの暦に直し、テンプレートで組み立てやすい形にする */
-const describeDate = (date: Date, timezone: string): JsonObject => {
+function describeDate(date: Date, timezone: string): JsonObject {
   const parts = Object.fromEntries(
     new Intl.DateTimeFormat("en-US", {
       timeZone: timezone,
@@ -331,7 +380,9 @@ const describeDate = (date: Date, timezone: string): JsonObject => {
       hourCycle: "h23",
     })
       .formatToParts(date)
-      .map((part) => [part.type, part.value]),
+      .map(function (part) {
+        return [part.type, part.value];
+      }),
   );
   const ymd = `${parts.year}-${parts.month}-${parts.day}`;
   const hm = `${parts.hour}:${parts.minute}`;
@@ -350,15 +401,15 @@ const describeDate = (date: Date, timezone: string): JsonObject => {
     second: Number(parts.second),
     weekday: parts.weekday ?? "",
   };
-};
+}
 
 const UNIT_MS = { days: 86_400_000, hours: 3_600_000, minutes: 60_000, seconds: 1000 } as const;
 
-const runStep = async (
+async function runStep(
   step: LeafStep,
   context: JsonObject,
   runtime: Runtime,
-): Promise<StepOutcome> => {
+): Promise<StepOutcome> {
   const { deps } = runtime;
   switch (step.type) {
     case "template": {
@@ -373,7 +424,9 @@ const runStep = async (
       }
       const body = step.body === undefined ? undefined : render(step.body, context);
       const input: JsonObject = { method: step.method, url, headers };
-      if (body !== undefined) input.body = body;
+      if (body !== undefined) {
+        input.body = body;
+      }
       // 書き込みや通知になりうるリクエストは、試しに動かすときには送らない
       if (deps.dryRunWrites && step.method !== "GET" && !step.sendInTest) {
         return { input, output: { status: null, ok: true, body: null, dryRun: true } };
@@ -403,7 +456,9 @@ const runStep = async (
       const text = render(step.text, context);
       const threadTs = step.thread ? stringOrUndefined(lookup(context, "trigger.ts")) : undefined;
       const input: JsonObject = { channel: channel ?? null, text };
-      if (threadTs !== undefined) input.threadTs = threadTs;
+      if (threadTs !== undefined) {
+        input.threadTs = threadTs;
+      }
 
       if (channel === undefined || channel === "") {
         throw new StepError("投稿先チャンネルが決まらない（channel を指定する）", input);
@@ -438,7 +493,15 @@ const runStep = async (
         timezone: step.timezone,
         ...(step.add === undefined ? {} : { add: step.add }),
       };
-      const base = value === undefined ? (deps.now ?? (() => new Date()))() : parseDate(value);
+      const base =
+        value === undefined
+          ? (
+              deps.now ??
+              function () {
+                return new Date();
+              }
+            )()
+          : parseDate(value);
       if (base === null) {
         throw new StepError(
           `日時として読めない「${value}」（Z や +09:00 付きの ISO 8601 か UNIX 秒にする）`,
@@ -446,12 +509,13 @@ const runStep = async (
         );
       }
       // 足すのは経過時間なので、夏時間の切り替えをまたぐと暦の上では 1 時間ずれる
-      const offset = Object.entries(step.add ?? {}).reduce(
-        (sum, [unit, amount]) => sum + UNIT_MS[unit as keyof typeof UNIT_MS] * (amount ?? 0),
-        0,
-      );
+      const offset = Object.entries(step.add ?? {}).reduce(function (sum, [unit, amount]) {
+        return sum + UNIT_MS[unit as keyof typeof UNIT_MS] * (amount ?? 0);
+      }, 0);
       const date = new Date(base.getTime() + offset);
-      if (Number.isNaN(date.getTime())) throw new StepError("日時が扱える範囲を超える", input);
+      if (Number.isNaN(date.getTime())) {
+        throw new StepError("日時が扱える範囲を超える", input);
+      }
       return { input, output: describeDate(date, step.timezone) };
     }
     case "wait": {
@@ -470,10 +534,16 @@ const runStep = async (
         timeoutMs: step.timeoutSeconds * 1000,
         maxRetries: step.maxRetries,
       };
-      if (step.system !== undefined) request.system = render(step.system, context);
-      if (step.effort !== undefined) request.effort = step.effort;
+      if (step.system !== undefined) {
+        request.system = render(step.system, context);
+      }
+      if (step.effort !== undefined) {
+        request.effort = step.effort;
+      }
       const input: JsonObject = { ...request };
-      if (deps.llm === undefined) throw new StepError("LLM が未設定", input);
+      if (deps.llm === undefined) {
+        throw new StepError("LLM が未設定", input);
+      }
       const maxCalls = deps.llmMaxCallsPerRun ?? DEFAULT_LLM_MAX_CALLS_PER_RUN;
       if (runtime.llmCalls >= maxCalls) {
         throw new StepError(`llm を呼べるのは 1 回の実行で ${maxCalls} 回まで`, input);
@@ -500,7 +570,7 @@ const runStep = async (
       return { input, output };
     }
   }
-};
+}
 
 type Sequence = {
   results: StepResult[];
@@ -509,24 +579,28 @@ type Sequence = {
   stoppedBy?: string;
 };
 
-const elapsed = (begin: number): number => Math.round(performance.now() - begin);
+function elapsed(begin: number): number {
+  return Math.round(performance.now() - begin);
+}
 
-const succeededResult = (
+function succeededResult(
   step: Step,
   input: JsonObject,
   output: JsonValue,
   begin: number,
   redact: Redact,
-): StepResult => ({
-  id: step.id,
-  type: step.type,
-  status: "succeeded",
-  input: redact(input),
-  output: redact(output),
-  durationMs: elapsed(begin),
-});
+): StepResult {
+  return {
+    id: step.id,
+    type: step.type,
+    status: "succeeded",
+    input: redact(input),
+    output: redact(output),
+    durationMs: elapsed(begin),
+  };
+}
 
-const failedResult = (step: Step, caught: unknown, begin: number, redact: Redact): StepResult => {
+function failedResult(step: Step, caught: unknown, begin: number, redact: Redact): StepResult {
   const result: StepResult = {
     id: step.id,
     type: step.type,
@@ -536,21 +610,23 @@ const failedResult = (step: Step, caught: unknown, begin: number, redact: Redact
   };
   if (caught instanceof StepError) {
     result.input = redact(caught.input);
-    if (caught.output !== undefined) result.output = redact(caught.output);
+    if (caught.output !== undefined) {
+      result.output = redact(caught.output);
+    }
   }
   return result;
-};
+}
 
 /**
  * loop: 要素ごとに中のステップを順に実行する。中で filter が止めた要素は出力から外す。
  * どれかの要素で失敗したら、その時点で loop ごと失敗にする。
  */
-const runLoop = async (
+async function runLoop(
   step: LoopStep,
   context: JsonObject,
   outputs: JsonObject,
   runtime: Runtime,
-): Promise<StepResult> => {
+): Promise<StepResult> {
   const begin = performance.now();
   let items: JsonValue[];
   try {
@@ -559,8 +635,9 @@ const runLoop = async (
     return failedResult(step, caught, begin, runtime.redact);
   }
   const input: JsonObject = { items };
-  const fail = (message: string): StepResult =>
-    failedResult(step, new StepError(message, input), begin, runtime.redact);
+  function fail(message: string): StepResult {
+    return failedResult(step, new StepError(message, input), begin, runtime.redact);
+  }
 
   const iterations: NonNullable<StepResult["iterations"]> = [];
   const output: JsonObject[] = [];
@@ -578,31 +655,34 @@ const runLoop = async (
     if (sequence.stoppedBy === undefined) {
       output.push(
         Object.fromEntries(
-          step.steps.map((inner) => [inner.id, iterationOutputs[inner.id] ?? null]),
+          step.steps.map(function (inner) {
+            return [inner.id, iterationOutputs[inner.id] ?? null];
+          }),
         ),
       );
     }
   }
   outputs[step.id] = output;
   return { ...succeededResult(step, input, output, begin, runtime.redact), iterations };
-};
+}
 
 /**
  * workflow: 別のワークフローを、input を trigger にして実行する。
  * 呼んだ先の各ステップの出力（`{ <ステップ id>: 出力 }`）をこのステップの出力にする。
  * 呼んだ先のどれかが失敗したら、このステップも失敗にする。
  */
-const runCall = async (
+async function runCall(
   step: WorkflowStep,
   context: JsonObject,
   outputs: JsonObject,
   runtime: Runtime,
-): Promise<StepResult> => {
+): Promise<StepResult> {
   const begin = performance.now();
   const resolved = resolve(step.input, context);
   const input: JsonObject = { workflow: step.workflow, input: resolved };
-  const fail = (message: string): StepResult =>
-    failedResult(step, new StepError(message, input), begin, runtime.redact);
+  function fail(message: string): StepResult {
+    return failedResult(step, new StepError(message, input), begin, runtime.redact);
+  }
   const { callStack, deps } = runtime;
   if (callStack.includes(step.workflow)) {
     return fail(`呼び出しが循環している（${[...callStack, step.workflow].join(" → ")}）`);
@@ -611,7 +691,9 @@ const runCall = async (
     return fail(`ワークフローを呼べる深さは ${MAX_WORKFLOW_DEPTH} 段まで`);
   }
   const { workflows } = deps;
-  if (workflows === undefined) return fail("ワークフローを呼ぶ仕組みが未設定");
+  if (workflows === undefined) {
+    return fail("ワークフローを呼ぶ仕組みが未設定");
+  }
   let loading = runtime.called.get(step.workflow);
   if (loading === undefined) {
     loading = workflows(step.workflow);
@@ -643,44 +725,45 @@ const runCall = async (
   outputs[step.id] = callOutputs;
   // 結果には、呼んだ先の各ステップの（伏せ字にした）出力をそのまま使い、同じ値を二重に持たない
   const output: JsonObject = Object.fromEntries(
-    sequence.results.flatMap((result) =>
-      result.status === "succeeded" && result.output !== undefined
+    sequence.results.flatMap(function (result) {
+      return result.status === "succeeded" && result.output !== undefined
         ? [[result.id, result.output]]
-        : [],
-    ),
+        : [];
+    }),
   );
   return {
     ...succeededResult(step, input, {}, begin, runtime.redact),
     output,
     calls: sequence.results,
   };
-};
+}
 
 /** ほかのステップを中に持つステップを動かす */
-const runComposite = (
+function runComposite(
   step: LoopStep | WorkflowStep,
   context: JsonObject,
   outputs: JsonObject,
   runtime: Runtime,
-): Promise<StepResult> =>
-  step.type === "loop"
+): Promise<StepResult> {
+  return step.type === "loop"
     ? runLoop(step, context, outputs, runtime)
     : runCall(step, context, outputs, runtime);
+}
 
 /**
  * ステップを上から順に実行する。失敗したら残りは skipped にして終える。
  * filter が偽になったら、残りは skipped にして（失敗ではなく）終える。
  * 各ステップの生の出力は outputs に書き足し、後続のステップから引けるようにする。
  */
-const runSequence = async (
+async function runSequence(
   steps: Step[],
   context: JsonObject,
   outputs: JsonObject,
   runtime: Runtime,
-): Promise<Sequence> => {
+): Promise<Sequence> {
   const { redact } = runtime;
   const sequence: Sequence = { results: [] };
-  const skip = (step: Step, cause: SkipCause): void => {
+  function skip(step: Step, cause: SkipCause): void {
     sequence.results.push({
       id: step.id,
       type: step.type,
@@ -689,11 +772,11 @@ const runSequence = async (
       skip: cause,
       durationMs: 0,
     });
-  };
-  const fail = (result: StepResult): void => {
+  }
+  function fail(result: StepResult): void {
     sequence.results.push(result);
     sequence.error = { stepId: result.id, message: result.error ?? "" };
-  };
+  }
 
   for (const step of steps) {
     if (sequence.error !== undefined) {
@@ -716,8 +799,11 @@ const runSequence = async (
       }
       if (step.type === "loop" || step.type === "workflow") {
         const result = await runComposite(step, context, outputs, runtime);
-        if (result.status === "failed") fail(result);
-        else sequence.results.push(result);
+        if (result.status === "failed") {
+          fail(result);
+        } else {
+          sequence.results.push(result);
+        }
         continue;
       }
       const { input, output, stop } = await runStep(step, context, runtime);
@@ -731,24 +817,26 @@ const runSequence = async (
         output: redact(output),
         durationMs: elapsed(begin),
       });
-      if (stop) sequence.stoppedBy = step.id;
+      if (stop) {
+        sequence.stoppedBy = step.id;
+      }
     } catch (caught) {
       fail(failedResult(step, caught, begin, redact));
     }
   }
   return sequence;
-};
+}
 
 /**
  * ワークフローのステップを上から順に実行する。
  * 投稿や HTTP、待機、LLM をどう行うかは deps で決まる。options は結果に記録するだけ。
  */
-export const runWorkflow = async (
+export async function runWorkflow(
   workflow: Workflow,
   trigger: JsonObject,
   options: { mode: RunMode; source: RunSource },
   deps: EngineDeps,
-): Promise<RunResult> => {
+): Promise<RunResult> {
   const startedAt = new Date();
   const outputs: JsonObject = {};
   const env = deps.env ?? {};
@@ -764,7 +852,9 @@ export const runWorkflow = async (
   const sequence = await runSequence(workflow.steps, context, outputs, runtime);
   // 失敗を知らせる手順。steps の出力に加えて、失敗したステップと理由（伏せ字にしたもの）を引ける。
   // ここで失敗しても実行の結果は steps の失敗のまま。ステップ数の上限で止まったときも知らせられるよう数え直す
-  if (sequence.error !== undefined) runtime.stepsRun = 0;
+  if (sequence.error !== undefined) {
+    runtime.stepsRun = 0;
+  }
   const onError =
     sequence.error !== undefined && workflow.onError !== undefined
       ? await runSequence(
@@ -787,8 +877,14 @@ export const runWorkflow = async (
     trigger,
     steps: sequence.results,
   };
-  if (sequence.error !== undefined) run.error = sequence.error;
-  if (sequence.stoppedBy !== undefined) run.stoppedBy = sequence.stoppedBy;
-  if (onError !== undefined) run.onError = onError.results;
+  if (sequence.error !== undefined) {
+    run.error = sequence.error;
+  }
+  if (sequence.stoppedBy !== undefined) {
+    run.stoppedBy = sequence.stoppedBy;
+  }
+  if (onError !== undefined) {
+    run.onError = onError.results;
+  }
   return run;
-};
+}

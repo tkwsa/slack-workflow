@@ -12,17 +12,26 @@ import {
 const LIGHT_THEME: WanoiroThemeId = "minori";
 const DARK_THEME: WanoiroThemeId = "homura";
 
-const toKebab = (token: string): string =>
-  token.replace(/[A-Z]/g, (letter) => `-${letter.toLowerCase()}`);
+function toKebab(token: string): string {
+  return token.replace(/[A-Z]/g, function (letter) {
+    return `-${letter.toLowerCase()}`;
+  });
+}
 
-const declarations = (id: WanoiroThemeId): string => {
-  const theme = WANOIRO_THEMES.find((candidate) => candidate.id === id);
-  if (theme === undefined) throw new Error(`wanoiro にテーマ ${id} が無い`);
+function declarations(id: WanoiroThemeId): string {
+  const theme = WANOIRO_THEMES.find(function (candidate) {
+    return candidate.id === id;
+  });
+  if (theme === undefined) {
+    throw new Error(`wanoiro にテーマ ${id} が無い`);
+  }
   const entries = Object.entries(theme.colors) as [WanoiroThemeToken, WanoiroId][];
   return entries
-    .map(([token, color]) => `--wanoiro-${toKebab(token)}: ${WANOIRO_HEX[color]};`)
+    .map(function ([token, color]) {
+      return `--wanoiro-${toKebab(token)}: ${WANOIRO_HEX[color]};`;
+    })
     .join(" ");
-};
+}
 
 /** テーマのトークンを --wanoiro-* として定義し、ページの地と文字を塗る CSS（画面・デモ・LP で共通） */
 export const THEME_CSS = `:root { color-scheme: light dark; ${declarations(LIGHT_THEME)} }

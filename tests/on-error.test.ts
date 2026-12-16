@@ -17,7 +17,9 @@ trigger:
 steps:
 ${steps}onError:
 ${onError}`);
-  if (!result.ok) throw new Error(result.errors.join(", "));
+  if (!result.ok) {
+    throw new Error(result.errors.join(", "));
+  }
   return result.workflow;
 };
 

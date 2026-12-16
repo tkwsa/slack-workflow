@@ -13,9 +13,26 @@
   },
   "linter": {
     "rules": {
+      "complexity": {
+        "useArrowFunction": "off"
+      },
       "correctness": {
         "noUnusedImports": { "level": "warn", "fix": "safe" }
       }
     }
-  }
+  },
+  "overrides": [
+    {
+      "includes": ["**", "!**/tests/**"],
+      "plugins": ["./biome-plugins/no-arrow-function.grit"],
+      "linter": {
+        "rules": {
+          "style": {
+            "useBlockStatements": "error",
+            "noExcessiveLinesPerFile": { "level": "error", "options": { "maxLines": 100 } }
+          }
+        }
+      }
+    }
+  ]
 }
