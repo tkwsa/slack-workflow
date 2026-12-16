@@ -3,7 +3,14 @@ import type { SlackPoster } from "../workflow/engine.ts";
 import type { Runner } from "../workflow/runner.ts";
 import type { JsonObject, Workflow } from "../workflow/schema.ts";
 import type { WorkflowStore } from "../workflow/store.ts";
-import { matchCommand, matchMention, matchMessage, stripMention } from "./match.ts";
+import {
+  isOwnPost,
+  matchCommand,
+  matchMention,
+  matchMessage,
+  messageText,
+  stripMention,
+} from "./match.ts";
 
 type SlackConfig = { botToken: string; appToken: string };
 
@@ -64,26 +71,32 @@ export const registerHandlers = (app: App, store: WorkflowStore, run: Runner): v
     }
   });
 
-  app.message(async ({ message }) => {
-    // 編集・削除などの subtype 付きと、Bot 自身の投稿（無限ループ防止）は無視する
-    if (message.subtype !== undefined || message.bot_id !== undefined) return;
-    const text = message.text ?? "";
-    await runAll(matchMessage(await store.workflows(), text), {
-      user: message.user,
+  app.message(async ({ message, context }) => {
+    // 編集・削除などの subtype 付きは無視する。bot_message（Webhook などからの投稿）は受ける
+    if (message.subtype !== undefined && message.subtype !== "bot_message") return;
+    const user = "user" in message ? message.user : undefined;
+    if (isOwnPost({ botId: message.bot_id, user }, context)) return;
+    const fromBot = message.bot_id !== undefined;
+    const text = messageText(message);
+    await runAll(matchMessage(await store.workflows(), text, fromBot), {
+      user: user ?? "",
       channel: message.channel,
       text,
       ts: message.ts,
+      ...(fromBot ? { bot: message.bot_id ?? "" } : {}),
     });
   });
 
-  app.event("app_mention", async ({ event }) => {
-    if (event.bot_id !== undefined) return;
+  app.event("app_mention", async ({ event, context }) => {
+    if (isOwnPost({ botId: event.bot_id, user: event.user }, context)) return;
+    const fromBot = event.bot_id !== undefined;
     const text = stripMention(event.text);
-    await runAll(matchMention(await store.workflows(), text), {
+    await runAll(matchMention(await store.workflows(), text, fromBot), {
       user: event.user ?? "",
       channel: event.channel,
       text,
       ts: event.ts,
+      ...(fromBot ? { bot: event.bot_id ?? "" } : {}),
     });
   });
 
