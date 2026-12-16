@@ -3,29 +3,53 @@ import type { SlackPoster } from "../workflow/engine.ts";
 import type { Runner } from "../workflow/runner.ts";
 import type { JsonObject, Workflow } from "../workflow/schema.ts";
 import type { WorkflowStore } from "../workflow/store.ts";
+import type { SlackConfig } from "./config.ts";
 import { matchCommand, matchMention, matchMessage, stripMention } from "./match.ts";
 
-type SlackConfig = { botToken: string; appToken: string };
+export type BoltApp = {
+  app: App;
+  poster: SlackPoster;
+  /** Slack から受け始める。終わったら接続のしかたを表す文を返す */
+  start: () => Promise<string>;
+};
 
 /**
- * Socket Mode で動かす。公開 URL なしで手元から Slack につながる。
+ * socket: Socket Mode で動かす。公開 URL なしで手元から Slack につながる。
+ * http: Events API で受ける。署名を Bolt が検証し、コマンドとイベントは先に ack する（3 秒以内）。
  * トークンの検証は init() まで遅らせる（コンストラクタで検証すると、失敗が捕まえられずにプロセスが落ちる）
  */
-export const createBoltApp = (config: SlackConfig): { app: App; poster: SlackPoster } => {
-  const app = new App({
-    token: config.botToken,
-    appToken: config.appToken,
-    socketMode: true,
-    deferInitialization: true,
-    logLevel: LogLevel.INFO,
-  });
+export const createBoltApp = (config: SlackConfig): BoltApp => {
+  const app =
+    config.mode === "socket"
+      ? new App({
+          token: config.botToken,
+          appToken: config.appToken,
+          socketMode: true,
+          deferInitialization: true,
+          logLevel: LogLevel.INFO,
+        })
+      : new App({
+          token: config.botToken,
+          signingSecret: config.signingSecret,
+          deferInitialization: true,
+          logLevel: LogLevel.INFO,
+        });
   const poster: SlackPoster = {
     async postMessage({ channel, text, threadTs }) {
       const result = await app.client.chat.postMessage({ channel, text, thread_ts: threadTs });
       return { channel: result.channel ?? channel, ts: result.ts ?? "" };
     },
   };
-  return { app, poster };
+  const start = async (): Promise<string> => {
+    await app.init();
+    if (config.mode === "socket") {
+      await app.start();
+      return "Socket Mode で接続した";
+    }
+    await app.start({ port: config.port, host: config.host });
+    return `http://${config.host}:${config.port}/slack/events で受ける`;
+  };
+  return { app, poster, start };
 };
 
 /**
@@ -34,6 +58,12 @@ export const createBoltApp = (config: SlackConfig): { app: App; poster: SlackPos
  * Slack は 3 秒以内の応答を求めるので、コマンドは先に ack してから実行する。
  */
 export const registerHandlers = (app: App, store: WorkflowStore, run: Runner): void => {
+  // ack が遅れて Slack が送り直したイベントは、同じワークフローを二重に動かさないよう捨てる
+  app.use(async ({ context, next }) => {
+    if (context.retryNum !== undefined && context.retryNum > 0) return;
+    await next();
+  });
+
   const runAll = (workflows: Workflow[], trigger: JsonObject) =>
     Promise.all(
       workflows.map((workflow) => run(workflow, trigger, { mode: "live", source: "slack" })),

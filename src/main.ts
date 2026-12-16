@@ -5,6 +5,7 @@ import { createAnthropicLlm } from "./llm/anthropic.ts";
 import { limitConcurrency } from "./llm/limit.ts";
 import { Scheduler } from "./scheduler.ts";
 import { createBoltApp, registerHandlers } from "./slack/bolt.ts";
+import { missingTokensMessage, slackConfigFromEnv } from "./slack/config.ts";
 import { createUiApp } from "./ui/app.ts";
 import type { EngineDeps } from "./workflow/engine.ts";
 import { RunHistory } from "./workflow/history.ts";
@@ -30,8 +31,7 @@ const positiveIntEnv = (name: string): number | undefined => {
   return value;
 };
 
-const botToken = process.env.SLACK_BOT_TOKEN ?? "";
-const appToken = process.env.SLACK_APP_TOKEN ?? "";
+const slackConfig = slackConfigFromEnv(process.env);
 
 const workflowEnv = Object.fromEntries(
   Object.entries(process.env).flatMap(([key, value]) =>
@@ -42,7 +42,7 @@ const workflowEnv = Object.fromEntries(
 await mkdir(WORKFLOWS_DIR, { recursive: true });
 const store = new WorkflowStore(directoryFiles(WORKFLOWS_DIR));
 const history = new RunHistory();
-const bolt = botToken !== "" && appToken !== "" ? createBoltApp({ botToken, appToken }) : null;
+const bolt = slackConfig === null ? null : createBoltApp(slackConfig);
 const engineDeps: EngineDeps = {
   slack: bolt?.poster ?? null,
   fetch,
@@ -75,16 +75,13 @@ const server = serve({ fetch: ui.fetch, port: PORT, hostname: HOST }, (info) => 
 });
 
 if (bolt === null) {
-  console.warn(
-    "[slack] SLACK_BOT_TOKEN / SLACK_APP_TOKEN が無いので Slack にはつながない（画面とテスト実行だけ動く）",
-  );
+  console.warn(`[slack] ${missingTokensMessage(process.env)}`);
 } else {
   registerHandlers(bolt.app, store, run);
   try {
-    await bolt.app.init();
-    await bolt.app.start();
+    const started = await bolt.start();
     slackConnected = true;
-    console.info("[slack] Socket Mode で接続した");
+    console.info(`[slack] ${started}`);
   } catch (error) {
     // トークンの誤りなどで Slack につながらなくても、画面とテスト実行は使えるようにする
     engineDeps.slack = null;
