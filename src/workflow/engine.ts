@@ -149,6 +149,7 @@ export const MAX_WORKFLOW_DEPTH = 5;
  * loop の中で workflow を呼ぶと回数が掛け算で増えるので、実行全体で止める
  */
 export const MAX_STEPS_PER_RUN = 1000;
+// onError は steps とは別に数える（失敗した実行では、それぞれ 1000 個まで）
 
 /** 入力や途中の出力を結果に残すための例外 */
 class StepError extends Error {

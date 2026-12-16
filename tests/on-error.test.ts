@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { runWorkflow } from "../src/workflow/engine.ts";
+import { RunHistory } from "../src/workflow/history.ts";
+import { createRunner } from "../src/workflow/runner.ts";
 import { parseWorkflow, type Workflow } from "../src/workflow/schema.ts";
 import { fakeDeps } from "./helpers.ts";
 
@@ -76,6 +78,71 @@ describe("onError", () => {
     const run = await runWorkflow(workflow, {}, live, fakeDeps());
     assert.deepEqual(run.error, { stepId: "first", message: "元の失敗" });
     assert.equal(run.onError?.[0]?.status, "failed");
+  });
+
+  it("ステップ数の上限で止まっても、onError は数え直して動く", async () => {
+    const workflow = workflowWith(
+      `  - id: each
+    type: loop
+    items: "{{ trigger.items }}"
+    steps:
+${Array.from(
+  { length: 10 },
+  (_, index) => `      - id: s${index}
+        type: template
+        text: x
+`,
+).join("")}`,
+      `  - id: notify
+    type: slack.post
+    channel: C-alert
+    text: "{{ error.message }}"
+`,
+    );
+    const deps = fakeDeps();
+    const run = await runWorkflow(
+      workflow,
+      { items: Array.from({ length: 100 }, () => 0) },
+      live,
+      deps,
+    );
+    assert.equal(run.status, "failed");
+    assert.match(deps.posted[0]?.text ?? "", /ステップは 1000 個まで/);
+  });
+
+  it("error.message の env の値は伏せ字で届く", async () => {
+    const workflow = workflowWith(
+      `  - id: first
+    type: fail
+    message: "token {{ env.WF_TOKEN }} が無効"
+`,
+      `  - id: notify
+    type: slack.post
+    channel: C-alert
+    text: "{{ error.message }}"
+`,
+    );
+    const deps = { ...fakeDeps(), env: { WF_TOKEN: "secret-token" } };
+    await runWorkflow(workflow, {}, live, deps);
+    assert.equal(deps.posted[0]?.text, "token *** が無効");
+  });
+
+  it("テスト実行では onError の投稿も dry-run になる", async () => {
+    const workflow = workflowWith(
+      `  - id: first
+    type: fail
+    message: だめ
+`,
+      notify.replace("{{ steps.first.text }}", "-"),
+    );
+    const deps = fakeDeps();
+    const run = await createRunner(deps, new RunHistory())(
+      workflow,
+      {},
+      { mode: "test", source: "ui" },
+    );
+    assert.deepEqual(deps.posted, []);
+    assert.equal(run.onError?.[0]?.status, "succeeded");
   });
 
   it("steps と onError でステップ id を重複させない", () => {
