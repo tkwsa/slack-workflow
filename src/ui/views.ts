@@ -108,7 +108,11 @@ export const createViews = (t: Messages) => {
       case "template":
         return [["text", step.text]];
       case "http":
-        return [["request", `${step.method} ${step.url}`], ...opt("body", step.body)];
+        return [
+          ["request", `${step.method} ${step.url}`],
+          ...opt("body", step.body),
+          ...opt("sendInTest", step.sendInTest ? "true" : undefined),
+        ];
       case "slack.post":
         return [
           ["channel", step.channel ?? t.triggerChannel],
@@ -162,8 +166,17 @@ export const createViews = (t: Messages) => {
     ...typeFields(step),
   ];
 
-  const triggerFields = (trigger: Trigger): Field[] =>
-    trigger.type === "schedule" ? [["channel", trigger.channel]] : [];
+  const triggerFields = (trigger: Trigger): Field[] => {
+    switch (trigger.type) {
+      case "schedule":
+        return [["channel", trigger.channel]];
+      case "message":
+      case "mention":
+        return opt("bots", trigger.bots ? "true" : undefined);
+      case "command":
+        return [];
+    }
+  };
 
   const node = (
     label: string,
@@ -196,11 +209,22 @@ export const createViews = (t: Messages) => {
         : "",
     );
 
-  /** トリガーからステップまでを左から右へ並べる */
+  /** トリガーからステップまでを左から右へ並べる。onError は下の段に並べる */
   const flow = (workflow: Workflow): Html => html`<div class="flow">
-    ${node("trigger", describeTrigger(workflow.trigger), triggerFields(workflow.trigger), "trigger")}
-    ${workflow.steps.map((step) => html`<span class="arrow">→</span>${stepNode(step)}`)}
-  </div>`;
+      ${node("trigger", describeTrigger(workflow.trigger), triggerFields(workflow.trigger), "trigger")}
+      ${workflow.steps.map((step) => html`<span class="arrow">→</span>${stepNode(step)}`)}
+    </div>
+    ${
+      workflow.onError === undefined
+        ? ""
+        : html`<h3 class="muted">${t.onError}</h3>
+          <div class="flow">
+            ${workflow.onError.map(
+              (step, index) =>
+                html`${index === 0 ? "" : html`<span class="arrow">→</span>`}${stepNode(step)}`,
+            )}
+          </div>`
+    }`;
 
   const formatTime = (time: string | Date): string =>
     new Date(time).toLocaleString(t.dateLocale, { hour12: false });
@@ -252,7 +276,16 @@ export const createViews = (t: Messages) => {
     <table>
       <thead><tr>${t.stepHeaders.map((header) => html`<th>${header}</th>`)}</tr></thead>
       <tbody>${run.steps.map(stepRow)}</tbody>
-    </table>`;
+    </table>
+    ${
+      run.onError === undefined
+        ? ""
+        : html`<h3>${t.onError}</h3>
+          <table>
+            <thead><tr>${t.stepHeaders.map((header) => html`<th>${header}</th>`)}</tr></thead>
+            <tbody>${run.onError.map(stepRow)}</tbody>
+          </table>`
+    }`;
 
   const runList = (runs: RunResult[]): Html =>
     runs.length === 0

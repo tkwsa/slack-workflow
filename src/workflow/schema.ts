@@ -47,8 +47,17 @@ const triggerSchema = z.discriminatedUnion("type", [
     type: z.literal("command"),
     command: z.string().regex(/^\/[a-z0-9_-]+$/, "/ で始まるコマンド名にする"),
   }),
-  z.object({ type: z.literal("message"), pattern: regExpPattern }),
-  z.object({ type: z.literal("mention"), pattern: regExpPattern.optional() }),
+  z.object({
+    type: z.literal("message"),
+    pattern: regExpPattern,
+    /** ほかの bot（監視ツールのアラートなど）の投稿でも起動する。tasuki 自身の投稿では起動しない */
+    bots: z.boolean().default(false),
+  }),
+  z.object({
+    type: z.literal("mention"),
+    pattern: regExpPattern.optional(),
+    bots: z.boolean().default(false),
+  }),
   z
     .object({
       type: z.literal("schedule"),
@@ -138,6 +147,8 @@ const basicStepSchemas = [
     method: z.enum(["GET", "POST", "PUT", "PATCH", "DELETE"]).default("GET"),
     headers: z.record(z.string(), z.string()).optional(),
     body: z.string().optional(),
+    /** テスト実行でも GET 以外を本当に送る（既定は送らない） */
+    sendInTest: z.boolean().default(false),
   }),
   z.object({
     ...stepBase,
@@ -234,6 +245,8 @@ const workflowSchema = z
     description: z.string().optional(),
     trigger: triggerSchema,
     steps: z.array(stepSchema).min(1),
+    /** steps のどれかが失敗したときだけ、上から順に動かすステップ。`error.stepId` `error.message` を引ける */
+    onError: z.array(stepSchema).min(1).optional(),
   })
   .superRefine((workflow, ctx) => {
     // loop の中のステップも `steps.<id>` で引くので、全体で重複させない
@@ -244,14 +257,17 @@ const workflowSchema = z
       }
       seen.add(id);
     };
-    workflow.steps.forEach((step, index) => {
-      check(step.id, ["steps", index, "id"]);
-      if (step.type === "loop") {
-        step.steps.forEach((inner, innerIndex) => {
-          check(inner.id, ["steps", index, "steps", innerIndex, "id"]);
-        });
-      }
-    });
+    // onError のステップも steps の出力と同じ `steps.<id>` に書くので、合わせて重複させない
+    for (const key of ["steps", "onError"] as const) {
+      (workflow[key] ?? []).forEach((step, index) => {
+        check(step.id, [key, index, "id"]);
+        if (step.type === "loop") {
+          step.steps.forEach((inner, innerIndex) => {
+            check(inner.id, [key, index, "steps", innerIndex, "id"]);
+          });
+        }
+      });
+    }
   });
 
 export type Workflow = z.infer<typeof workflowSchema>;

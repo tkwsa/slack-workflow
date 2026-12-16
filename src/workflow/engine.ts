@@ -79,6 +79,8 @@ export type EngineDeps = {
   llmMaxCallsPerRun?: number;
   /** 省略時は実際に待つ */
   sleep?: Sleep;
+  /** true なら GET 以外の http を（sendInTest のステップを除いて）送らない。テスト実行で使う */
+  dryRunWrites?: boolean;
   /** workflow ステップが呼ぶ定義を id で引く（無い・不正なら null）。省略時は workflow ステップが失敗する */
   workflows?: (id: string) => Promise<Workflow | null>;
   /** datetime ステップの「今」。省略時は実際の時刻 */
@@ -133,6 +135,8 @@ export type RunResult = {
   error?: { stepId: string; message: string };
   /** filter で止まったときの、そのステップ */
   stoppedBy?: string;
+  /** 失敗して onError を動かしたときの、そのステップの結果 */
+  onError?: StepResult[];
 };
 
 /** stop が true なら、残りのステップを飛ばして（失敗ではなく）終える */
@@ -147,6 +151,7 @@ export const MAX_WORKFLOW_DEPTH = 5;
  * loop の中で workflow を呼ぶと回数が掛け算で増えるので、実行全体で止める
  */
 export const MAX_STEPS_PER_RUN = 1000;
+// onError は steps とは別に数える（失敗した実行では、それぞれ 1000 個まで）
 
 /** 入力や途中の出力を結果に残すための例外 */
 class StepError extends Error {
@@ -369,6 +374,10 @@ const runStep = async (
       const body = step.body === undefined ? undefined : render(step.body, context);
       const input: JsonObject = { method: step.method, url, headers };
       if (body !== undefined) input.body = body;
+      // 書き込みや通知になりうるリクエストは、試しに動かすときには送らない
+      if (deps.dryRunWrites && step.method !== "GET" && !step.sendInTest) {
+        return { input, output: { status: null, ok: true, body: null, dryRun: true } };
+      }
 
       const response = await deps.fetch(url, {
         method: step.method,
@@ -744,14 +753,27 @@ export const runWorkflow = async (
   const outputs: JsonObject = {};
   const env = deps.env ?? {};
   const context = rootContext(trigger, outputs, env);
-  const sequence = await runSequence(workflow.steps, context, outputs, {
+  const runtime: Runtime = {
     deps,
     redact: redactor(env),
     llmCalls: 0,
     callStack: [workflow.id],
     stepsRun: 0,
     called: new Map(),
-  });
+  };
+  const sequence = await runSequence(workflow.steps, context, outputs, runtime);
+  // 失敗を知らせる手順。steps の出力に加えて、失敗したステップと理由（伏せ字にしたもの）を引ける。
+  // ここで失敗しても実行の結果は steps の失敗のまま。ステップ数の上限で止まったときも知らせられるよう数え直す
+  if (sequence.error !== undefined) runtime.stepsRun = 0;
+  const onError =
+    sequence.error !== undefined && workflow.onError !== undefined
+      ? await runSequence(
+          workflow.onError,
+          { ...context, error: { ...sequence.error } },
+          outputs,
+          runtime,
+        )
+      : undefined;
 
   const run: RunResult = {
     id: crypto.randomUUID(),
@@ -767,5 +789,6 @@ export const runWorkflow = async (
   };
   if (sequence.error !== undefined) run.error = sequence.error;
   if (sequence.stoppedBy !== undefined) run.stoppedBy = sequence.stoppedBy;
+  if (onError !== undefined) run.onError = onError.results;
   return run;
 };
