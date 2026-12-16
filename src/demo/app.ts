@@ -1,6 +1,6 @@
 import type { Hono } from "hono";
 import { Scheduler, scheduleFromStore } from "../scheduler.ts";
-import { createUiRoutes } from "../ui/app.ts";
+import { createUiRoutes } from "../ui/routes.ts";
 import { dryRunSlack, dryRunSleep, type EngineDeps } from "../workflow/engine.ts";
 import { RunHistory } from "../workflow/history.ts";
 import { createRunner } from "../workflow/runner.ts";
