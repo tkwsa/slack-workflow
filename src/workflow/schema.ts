@@ -234,6 +234,8 @@ const workflowSchema = z
     description: z.string().optional(),
     trigger: triggerSchema,
     steps: z.array(stepSchema).min(1),
+    /** steps のどれかが失敗したときだけ、上から順に動かすステップ。`error.stepId` `error.message` を引ける */
+    onError: z.array(stepSchema).min(1).optional(),
   })
   .superRefine((workflow, ctx) => {
     // loop の中のステップも `steps.<id>` で引くので、全体で重複させない
@@ -244,14 +246,17 @@ const workflowSchema = z
       }
       seen.add(id);
     };
-    workflow.steps.forEach((step, index) => {
-      check(step.id, ["steps", index, "id"]);
-      if (step.type === "loop") {
-        step.steps.forEach((inner, innerIndex) => {
-          check(inner.id, ["steps", index, "steps", innerIndex, "id"]);
-        });
-      }
-    });
+    // onError のステップも steps の出力と同じ `steps.<id>` に書くので、合わせて重複させない
+    for (const key of ["steps", "onError"] as const) {
+      (workflow[key] ?? []).forEach((step, index) => {
+        check(step.id, [key, index, "id"]);
+        if (step.type === "loop") {
+          step.steps.forEach((inner, innerIndex) => {
+            check(inner.id, [key, index, "steps", innerIndex, "id"]);
+          });
+        }
+      });
+    }
   });
 
 export type Workflow = z.infer<typeof workflowSchema>;

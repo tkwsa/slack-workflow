@@ -14,3 +14,7 @@ steps:
   - id: post
     type: slack.post
     text: "{{ steps.compose.text }}"
+onError:
+  - id: report-failure
+    type: slack.post
+    text: "Couldn't get GitHub's status ({{ error.stepId }}: {{ error.message }})"

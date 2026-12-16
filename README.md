@@ -87,6 +87,21 @@ steps:
 | `workflow`   | Execute Workflow                             | `workflow`（呼ぶワークフローの id） `input`（呼んだ先の `trigger` になる値）                                                           | 呼んだ先の `{ <ステップ id>: 出力 }`。呼んだ先が失敗したら失敗                                   |
 | `datetime`   | Date & Time                                  | `value`（ISO 8601 か UNIX 秒。省略すると今） `add`（`days` `hours` `minutes` `seconds`） `timezone`（既定 UTC）                        | `{ iso, unix, timezone, date, time, datetime, year, month, day, hour, minute, second, weekday }` |
 
+`steps` のどれかが失敗したときだけ動かすステップを `onError` に書ける（n8n の Error Workflow に当たる）。`steps` の出力に加えて、`{{ error.stepId }}`（失敗したステップ）と `{{ error.message }}`（理由）を引ける。
+
+```yaml
+onError:
+  - id: report-failure
+    type: slack.post
+    channel: C0123ALERT
+    text: "{{ error.stepId }} で失敗した: {{ error.message }}"
+```
+
+- `onError` が失敗しても、実行の結果は元の失敗のまま（`onError` の結果は実行結果の画面に別の表で出る）
+- ステップ id は `steps` と `onError` で重ならないようにする
+- `workflow` ステップで呼んだ先の `onError` は動かさない。呼んだ先の失敗は呼んだ側の失敗になるので、呼んだ側の `onError` で拾う
+- ステップ数の上限（1000 個）で止まったときも知らせられるよう、`onError` の分は数え直す
+
 どのステップにも `if` で条件を書ける。偽ならそのステップだけ飛ばし、後続は続ける（n8n の IF に当たる）。
 
 ```yaml
