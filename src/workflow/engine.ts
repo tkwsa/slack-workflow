@@ -142,6 +142,11 @@ const DEFAULT_HTTP_TIMEOUT_MS = 10_000;
 const DEFAULT_LLM_MAX_CALLS_PER_RUN = 20;
 /** workflow ステップで呼べる深さ（最初のワークフローは数えない） */
 export const MAX_WORKFLOW_DEPTH = 5;
+/**
+ * 1 回の実行で動かせるステップの数（loop の中と呼んだ先も数え、飛ばしたものは数えない）。
+ * loop の中で workflow を呼ぶと回数が掛け算で増えるので、実行全体で止める
+ */
+export const MAX_STEPS_PER_RUN = 1000;
 
 /** 入力や途中の出力を結果に残すための例外 */
 class StepError extends Error {
@@ -207,6 +212,8 @@ type Runtime = {
   llmCalls: number;
   /** 実行中のワークフローの id（最初のものから順に）。workflow ステップの循環を見つけるのに使う */
   callStack: string[];
+  /** この実行で動かしたステップの数 */
+  stepsRun: number;
   /** この実行の中で読んだ、workflow ステップが呼ぶ定義（loop の中で何度呼んでも読むのは 1 回） */
   called: Map<string, Promise<Workflow | null>>;
 };
@@ -237,12 +244,15 @@ const pick = (item: JsonValue, path: string | undefined): JsonValue =>
 const textKey = (value: JsonValue): string =>
   typeof value === "string" ? value : JSON.stringify(value);
 
-/** 数値どうしは大小、それ以外は文字列の符号位置で比べる。順序は実行環境の言語に依らない */
+/**
+ * 数値は数値より前に並べて大小で、文字列どうしは符号位置で比べる（型が混ざっても順序が一貫する）。
+ * 順序は実行環境の言語に依らない
+ */
 const compareKeys = (a: number | string, b: number | string): number => {
   if (typeof a === "number" && typeof b === "number") return a - b;
-  const left = String(a);
-  const right = String(b);
-  return left < right ? -1 : left > right ? 1 : 0;
+  if (typeof a === "number") return -1;
+  if (typeof b === "number") return 1;
+  return a < b ? -1 : a > b ? 1 : 0;
 };
 
 type ListStep = Extract<LeafStep, { type: "list" }>;
@@ -286,11 +296,18 @@ const transformList = (step: ListStep, items: JsonValue[]): JsonValue[] => {
 };
 
 const UNIX_SECONDS = /^\d+(\.\d+)?$/;
+/** 時差を書いた ISO 8601（末尾が Z か ±hh:mm） */
+const ISO_WITH_OFFSET = /^\d{4}-\d{2}-\d{2}T[\d:.]+(Z|[+-]\d{2}:?\d{2})$/i;
 
-/** ISO 8601 などの日時の文字列か、UNIX 秒（Slack の ts の形も含む）を読む */
+/**
+ * 時差付きの ISO 8601 か、UNIX 秒（Slack の ts の形も含む）を読む。
+ * 時差の無い日時はサーバー（デモでは見ている人）の時刻で読まれてずれるので受け付けない
+ */
 const parseDate = (text: string): Date | null => {
   const trimmed = text.trim();
-  const date = UNIX_SECONDS.test(trimmed) ? new Date(Number(trimmed) * 1000) : new Date(trimmed);
+  if (UNIX_SECONDS.test(trimmed)) return new Date(Number(trimmed) * 1000);
+  if (!ISO_WITH_OFFSET.test(trimmed)) return null;
+  const date = new Date(trimmed);
   return Number.isNaN(date.getTime()) ? null : date;
 };
 
@@ -413,7 +430,12 @@ const runStep = async (
         ...(step.add === undefined ? {} : { add: step.add }),
       };
       const base = value === undefined ? (deps.now ?? (() => new Date()))() : parseDate(value);
-      if (base === null) throw new StepError(`日時として読めない「${value}」`, input);
+      if (base === null) {
+        throw new StepError(
+          `日時として読めない「${value}」（Z や +09:00 付きの ISO 8601 か UNIX 秒にする）`,
+          input,
+        );
+      }
       // 足すのは経過時間なので、夏時間の切り替えをまたぐと暦の上では 1 時間ずれる
       const offset = Object.entries(step.add ?? {}).reduce(
         (sum, [unit, amount]) => sum + UNIT_MS[unit as keyof typeof UNIT_MS] * (amount ?? 0),
@@ -679,6 +701,10 @@ const runSequence = async (
         skip(step, { kind: "condition-false" });
         continue;
       }
+      runtime.stepsRun += 1;
+      if (runtime.stepsRun > MAX_STEPS_PER_RUN) {
+        throw new StepError(`1 回の実行で動かせるステップは ${MAX_STEPS_PER_RUN} 個まで`, {});
+      }
       if (step.type === "loop" || step.type === "workflow") {
         const result = await runComposite(step, context, outputs, runtime);
         if (result.status === "failed") fail(result);
@@ -723,6 +749,7 @@ export const runWorkflow = async (
     redact: redactor(env),
     llmCalls: 0,
     callStack: [workflow.id],
+    stepsRun: 0,
     called: new Map(),
   });
 

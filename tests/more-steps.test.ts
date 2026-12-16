@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { MAX_WORKFLOW_DEPTH, runWorkflow } from "../src/workflow/engine.ts";
+import { MAX_STEPS_PER_RUN, MAX_WORKFLOW_DEPTH, runWorkflow } from "../src/workflow/engine.ts";
 import type { Workflow } from "../src/workflow/schema.ts";
 import { errorsOf, fakeDeps, load } from "./helpers.ts";
 
@@ -167,7 +167,10 @@ describe("datetime", () => {
     value: "{{ trigger.text }}"
 `);
     const run = await runWorkflow(workflow, trigger, live, fakeDeps());
-    assert.equal(run.error?.message, "日時として読めない「hello」");
+    assert.equal(
+      run.error?.message,
+      "日時として読めない「hello」（Z や +09:00 付きの ISO 8601 か UNIX 秒にする）",
+    );
     assert.deepEqual(
       errorsOf(`  - id: at
     type: datetime
@@ -175,6 +178,37 @@ describe("datetime", () => {
 `),
       ["steps.0.timezone: タイムゾーンが不正"],
     );
+  });
+});
+
+describe("datetime の時差", () => {
+  it("時差の無い日時はサーバーの時刻に依るので失敗にし、時差付きなら読む", async () => {
+    const workflow = load(`  - id: at
+    type: datetime
+    value: "{{ trigger.at }}"
+    timezone: Asia/Tokyo
+`);
+    const naive = await runWorkflow(workflow, { at: "2026-12-20T09:00" }, live, fakeDeps());
+    assert.equal(naive.status, "failed");
+    const offset = await runWorkflow(
+      workflow,
+      { at: "2026-12-20T09:00:00+09:00" },
+      live,
+      fakeDeps(),
+    );
+    assert.equal((offset.steps[0]?.output as { time?: string } | undefined)?.time, "09:00");
+  });
+});
+
+describe("list の型が混ざった並べ替え", () => {
+  it("数値を文字列より前に並べ、順序が一貫する", async () => {
+    const workflow = load(`  - id: list
+    type: list
+    items: "{{ trigger.values }}"
+    sort: {}
+`);
+    const run = await runWorkflow(workflow, { values: ["10a", 10, 9, "b"] }, live, fakeDeps());
+    assert.deepEqual(run.steps[0]?.output, [9, 10, "10a", "b"]);
   });
 });
 
@@ -253,6 +287,62 @@ describe("workflow", () => {
       workflows: library(ping, self),
     });
     assert.equal(run.error?.message, "ping の call: 呼び出しが循環している（wf → ping → wf）");
+  });
+
+  it(`ちょうど ${MAX_WORKFLOW_DEPTH} 段までは呼べる`, async () => {
+    const chain = Array.from({ length: MAX_WORKFLOW_DEPTH - 1 }, (_, index) =>
+      callee(
+        `level-${index}`,
+        `  - id: call
+    type: workflow
+    workflow: level-${index + 1}
+`,
+      ),
+    );
+    const last = callee(
+      `level-${MAX_WORKFLOW_DEPTH - 1}`,
+      `  - id: done
+    type: template
+    text: ok
+`,
+    );
+    const workflow = load(`  - id: call
+    type: workflow
+    workflow: level-0
+`);
+    const run = await runWorkflow(workflow, trigger, live, {
+      ...fakeDeps(),
+      workflows: library(...chain, last),
+    });
+    assert.equal(run.status, "succeeded", run.error?.message);
+  });
+
+  it(`loop の中で呼んでも、1 回の実行のステップは ${MAX_STEPS_PER_RUN} 個まで`, async () => {
+    const many = callee(
+      "many",
+      Array.from(
+        { length: 10 },
+        (_, index) => `  - id: t${index}
+    type: template
+    text: x
+`,
+      ).join(""),
+    );
+    const workflow = load(`  - id: each
+    type: loop
+    items: "{{ trigger.items }}"
+    steps:
+      - id: call
+        type: workflow
+        workflow: many
+`);
+    const items = Array.from({ length: 100 }, (_, index) => index);
+    const run = await runWorkflow(workflow, { items }, live, {
+      ...fakeDeps(),
+      workflows: library(many),
+    });
+    assert.equal(run.status, "failed");
+    assert.match(run.error?.message ?? "", /ステップは 1000 個まで/);
   });
 
   it(`呼べる深さは ${MAX_WORKFLOW_DEPTH} 段まで`, async () => {
