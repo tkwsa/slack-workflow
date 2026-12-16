@@ -5,12 +5,14 @@ import {
   type JsonValue,
   type LlmEffort,
   type LoopStep,
+  MAX_LIST_ITEMS,
   MAX_LOOP_ITEMS,
   type Step,
   type StepType,
   type Workflow,
+  type WorkflowStep,
 } from "./schema.ts";
-import { lookup, render, resolve } from "./template.ts";
+import { isObject, lookup, render, resolve } from "./template.ts";
 
 export type RunMode = "live" | "test";
 export type RunSource = "slack" | "schedule" | "ui";
@@ -77,6 +79,10 @@ export type EngineDeps = {
   llmMaxCallsPerRun?: number;
   /** 省略時は実際に待つ */
   sleep?: Sleep;
+  /** workflow ステップが呼ぶ定義を id で引く（無い・不正なら null）。省略時は workflow ステップが失敗する */
+  workflows?: (id: string) => Promise<Workflow | null>;
+  /** datetime ステップの「今」。省略時は実際の時刻 */
+  now?: () => Date;
 };
 
 /** skipped になった理由。画面はこれを各言語の文に直す */
@@ -108,6 +114,8 @@ export type StepResult = {
   durationMs: number;
   /** loop の、要素ごとのステップの結果 */
   iterations?: { index: number; item: JsonValue; steps: StepResult[] }[];
+  /** workflow の、呼んだ先のステップの結果 */
+  calls?: StepResult[];
 };
 
 export type RunResult = {
@@ -132,6 +140,8 @@ type StepOutcome = { input: JsonObject; output: JsonValue; stop?: true };
 
 const DEFAULT_HTTP_TIMEOUT_MS = 10_000;
 const DEFAULT_LLM_MAX_CALLS_PER_RUN = 20;
+/** workflow ステップで呼べる深さ（最初のワークフローは数えない） */
+export const MAX_WORKFLOW_DEPTH = 5;
 
 /** 入力や途中の出力を結果に残すための例外 */
 class StepError extends Error {
@@ -195,10 +205,106 @@ type Runtime = {
   redact: Redact;
   /** この実行で llm を呼んだ回数 */
   llmCalls: number;
+  /** 実行中のワークフローの id（最初のものから順に）。workflow ステップの循環を見つけるのに使う */
+  callStack: string[];
 };
 
+/** パスを省けば要素そのもの、書けば要素の中の値 */
+const pick = (item: JsonValue, path: string | undefined): JsonValue =>
+  path === undefined ? item : (lookup({ item }, `item.${path}`) ?? null);
+
+/** 数値どうしは大小、それ以外は文字列（JSON）の符号位置で比べる。順序は実行環境の言語に依らない */
+const compareValues = (a: JsonValue, b: JsonValue): number => {
+  if (typeof a === "number" && typeof b === "number") return a - b;
+  const left = typeof a === "string" ? a : JSON.stringify(a);
+  const right = typeof b === "string" ? b : JSON.stringify(b);
+  return left < right ? -1 : left > right ? 1 : 0;
+};
+
+type ListStep = Extract<BasicStep, { type: "list" }>;
+
+/** list: 重複を除く → 並べ替える → 件数を絞る → 値を取り出す、の順に当てる */
+const transformList = (step: ListStep, items: JsonValue[]): JsonValue[] => {
+  let result = items;
+  if (step.unique !== undefined) {
+    const path = step.unique === true ? undefined : step.unique;
+    const seen = new Set<string>();
+    result = result.filter((item) => {
+      const key = JSON.stringify(pick(item, path));
+      if (seen.has(key)) return false;
+      seen.add(key);
+      return true;
+    });
+  }
+  if (step.sort !== undefined) {
+    const { by, order } = step.sort;
+    const sign = order === "desc" ? -1 : 1;
+    result = [...result].sort((a, b) => {
+      const left = pick(a, by);
+      const right = pick(b, by);
+      // 値の無い要素は、昇順でも降順でも後ろに回す
+      if (left === null || right === null)
+        return (left === null ? 1 : 0) - (right === null ? 1 : 0);
+      return sign * compareValues(left, right);
+    });
+  }
+  if (step.limit !== undefined) result = result.slice(0, step.limit);
+  if (step.pluck !== undefined) {
+    const path = step.pluck;
+    result = result.map((item) => pick(item, path));
+  }
+  return result;
+};
+
+const UNIX_SECONDS = /^\d+(\.\d+)?$/;
+
+/** ISO 8601 などの日時の文字列か、UNIX 秒（Slack の ts の形も含む）を読む */
+const parseDate = (text: string): Date | null => {
+  const trimmed = text.trim();
+  const date = UNIX_SECONDS.test(trimmed) ? new Date(Number(trimmed) * 1000) : new Date(trimmed);
+  return Number.isNaN(date.getTime()) ? null : date;
+};
+
+/** 日時をタイムゾーンの暦に直し、テンプレートで組み立てやすい形にする */
+const describeDate = (date: Date, timezone: string): JsonObject => {
+  const parts = Object.fromEntries(
+    new Intl.DateTimeFormat("en-US", {
+      timeZone: timezone,
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit",
+      hour: "2-digit",
+      minute: "2-digit",
+      second: "2-digit",
+      weekday: "short",
+      hourCycle: "h23",
+    })
+      .formatToParts(date)
+      .map((part) => [part.type, part.value]),
+  );
+  const ymd = `${parts.year}-${parts.month}-${parts.day}`;
+  const hm = `${parts.hour}:${parts.minute}`;
+  return {
+    iso: date.toISOString(),
+    unix: Math.floor(date.getTime() / 1000),
+    timezone,
+    date: ymd,
+    time: hm,
+    datetime: `${ymd} ${hm}`,
+    year: Number(parts.year),
+    month: Number(parts.month),
+    day: Number(parts.day),
+    hour: Number(parts.hour),
+    minute: Number(parts.minute),
+    second: Number(parts.second),
+    weekday: parts.weekday ?? "",
+  };
+};
+
+const UNIT_MS = { days: 86_400_000, hours: 3_600_000, minutes: 60_000, seconds: 1000 } as const;
+
 const runStep = async (
-  step: BasicStep,
+  step: Exclude<BasicStep, WorkflowStep>,
   context: JsonObject,
   runtime: Runtime,
 ): Promise<StepOutcome> => {
@@ -261,6 +367,34 @@ const runStep = async (
       return passed
         ? { input: {}, output: { passed } }
         : { input: {}, output: { passed }, stop: true };
+    }
+    case "fail": {
+      const message = render(step.message, context);
+      throw new StepError(message, { message });
+    }
+    case "list": {
+      const items = resolve(step.items, context);
+      const input: JsonObject = { items };
+      if (!Array.isArray(items)) throw new StepError("items が配列にならない", input);
+      if (items.length > MAX_LIST_ITEMS) {
+        throw new StepError(`items が ${MAX_LIST_ITEMS} 件を超える（${items.length} 件）`, input);
+      }
+      return { input, output: transformList(step, items) };
+    }
+    case "datetime": {
+      const value = step.value === undefined ? undefined : render(step.value, context);
+      const input: JsonObject = { value: value ?? null, timezone: step.timezone };
+      if (step.add !== undefined) input.add = { ...step.add };
+      const base = value === undefined ? (deps.now ?? (() => new Date()))() : parseDate(value);
+      if (base === null) throw new StepError(`日時として読めない「${value}」`, input);
+      // 足すのは経過時間なので、夏時間の切り替えをまたぐと暦の上では 1 時間ずれる
+      const offset = Object.entries(step.add ?? {}).reduce(
+        (sum, [unit, amount]) => sum + UNIT_MS[unit as keyof typeof UNIT_MS] * (amount ?? 0),
+        0,
+      );
+      const date = new Date(base.getTime() + offset);
+      if (Number.isNaN(date.getTime())) throw new StepError("日時が扱える範囲を超える", input);
+      return { input, output: describeDate(date, step.timezone) };
     }
     case "wait": {
       const input: JsonObject = { seconds: step.seconds };
@@ -388,6 +522,64 @@ const runLoop = async (
 };
 
 /**
+ * workflow: 別のワークフローを、input を trigger にして実行する。
+ * 呼んだ先の各ステップの出力（`{ <ステップ id>: 出力 }`）をこのステップの出力にする。
+ * 呼んだ先のどれかが失敗したら、このステップも失敗にする。
+ */
+const runCall = async (
+  step: WorkflowStep,
+  context: JsonObject,
+  outputs: JsonObject,
+  runtime: Runtime,
+): Promise<StepResult> => {
+  const begin = performance.now();
+  const resolved = resolve(step.input, context);
+  const input: JsonObject = { workflow: step.workflow, input: resolved };
+  const fail = (message: string): StepResult =>
+    failedResult(step, new StepError(message, input), begin, runtime.redact);
+  const { callStack, deps } = runtime;
+  if (callStack.includes(step.workflow)) {
+    return fail(`呼び出しが循環している（${[...callStack, step.workflow].join(" → ")}）`);
+  }
+  if (callStack.length > MAX_WORKFLOW_DEPTH) {
+    return fail(`ワークフローを呼べる深さは ${MAX_WORKFLOW_DEPTH} 段まで`);
+  }
+  const target = deps.workflows === undefined ? null : await deps.workflows(step.workflow);
+  if (target === null) {
+    return fail(`ワークフロー「${step.workflow}」が無いか、定義が正しくない`);
+  }
+
+  const callOutputs: JsonObject = {};
+  const callContext: JsonObject = {
+    trigger: isObject(resolved) ? resolved : {},
+    steps: callOutputs,
+    env: context.env ?? {},
+  };
+  callStack.push(step.workflow);
+  let sequence: Sequence;
+  try {
+    sequence = await runSequence(target.steps, callContext, callOutputs, runtime);
+  } finally {
+    callStack.pop();
+  }
+  if (sequence.error !== undefined) {
+    const result = fail(`${step.workflow} の ${sequence.error.stepId}: ${sequence.error.message}`);
+    result.calls = sequence.results;
+    return result;
+  }
+  outputs[step.id] = callOutputs;
+  return {
+    id: step.id,
+    type: step.type,
+    status: "succeeded",
+    input: runtime.redact(input),
+    output: runtime.redact(callOutputs),
+    durationMs: elapsed(begin),
+    calls: sequence.results,
+  };
+};
+
+/**
  * ステップを上から順に実行する。失敗したら残りは skipped にして終える。
  * filter が偽になったら、残りは skipped にして（失敗ではなく）終える。
  * 各ステップの生の出力は outputs に書き足し、後続のステップから引けるようにする。
@@ -430,8 +622,11 @@ const runSequence = async (
         skip(step, { kind: "condition-false" });
         continue;
       }
-      if (step.type === "loop") {
-        const result = await runLoop(step, context, outputs, runtime);
+      if (step.type === "loop" || step.type === "workflow") {
+        const result =
+          step.type === "loop"
+            ? await runLoop(step, context, outputs, runtime)
+            : await runCall(step, context, outputs, runtime);
         if (result.status === "failed") fail(result);
         else sequence.results.push(result);
         continue;
@@ -473,6 +668,7 @@ export const runWorkflow = async (
     deps,
     redact: redactor(env),
     llmCalls: 0,
+    callStack: [workflow.id],
   });
 
   const run: RunResult = {

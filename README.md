@@ -72,16 +72,20 @@ steps:
 
 ステップは上から順に動く。途中で失敗したら、残りは実行しない。
 
-| type         | n8n でいうと      | 項目                                                                                                                                   | 出力                                                                  |
-| ------------ | ----------------- | -------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------- |
-| `template`   |                   | `text`                                                                                                                                 | `{ text }`                                                            |
-| `http`       | HTTP Request      | `url` `method`（既定 GET） `headers` `body`                                                                                            | `{ status, ok, body }`。JSON なら body はオブジェクト。4xx/5xx は失敗 |
-| `slack.post` | Slack             | `text` `channel`（既定はトリガーのチャンネル） `thread`（true でトリガーのスレッドに返信）                                             | `{ channel, ts }`                                                     |
-| `set`        | Edit Fields (Set) | `values`（中の文字列をテンプレートとして描画したもの）                                                                                 | `values` を描画したもの                                               |
-| `filter`     | Filter            | `condition`                                                                                                                            | `{ passed }`。偽なら残りのステップを飛ばして終える（失敗ではない）    |
-| `loop`       | Loop Over Items   | `items`（配列になるテンプレート） `steps`（要素ごとに動かすステップ）                                                                  | 要素ごとの `{ <中のステップ id>: 出力 }` の配列                       |
-| `wait`       | Wait              | `seconds`（3600 まで）                                                                                                                 | `{ waitedSeconds }`                                                   |
-| `llm`        | AI（Anthropic）   | `prompt` `system` `model`（既定 claude-opus-5-5） `maxTokens`（既定 4096） `effort` `timeoutSeconds`（既定 60） `maxRetries`（既定 1） | `{ text, model, stopReason, usage }`                                  |
+| type         | n8n でいうと                                 | 項目                                                                                                                                   | 出力                                                                                             |
+| ------------ | -------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------ |
+| `template`   |                                              | `text`                                                                                                                                 | `{ text }`                                                                                       |
+| `http`       | HTTP Request                                 | `url` `method`（既定 GET） `headers` `body`                                                                                            | `{ status, ok, body }`。JSON なら body はオブジェクト。4xx/5xx は失敗                            |
+| `slack.post` | Slack                                        | `text` `channel`（既定はトリガーのチャンネル） `thread`（true でトリガーのスレッドに返信）                                             | `{ channel, ts }`                                                                                |
+| `set`        | Edit Fields (Set)                            | `values`（中の文字列をテンプレートとして描画したもの）                                                                                 | `values` を描画したもの                                                                          |
+| `filter`     | Filter                                       | `condition`                                                                                                                            | `{ passed }`。偽なら残りのステップを飛ばして終える（失敗ではない）                               |
+| `loop`       | Loop Over Items                              | `items`（配列になるテンプレート） `steps`（要素ごとに動かすステップ）                                                                  | 要素ごとの `{ <中のステップ id>: 出力 }` の配列                                                  |
+| `wait`       | Wait                                         | `seconds`（3600 まで）                                                                                                                 | `{ waitedSeconds }`                                                                              |
+| `llm`        | AI（Anthropic）                              | `prompt` `system` `model`（既定 claude-opus-5-5） `maxTokens`（既定 4096） `effort` `timeoutSeconds`（既定 60） `maxRetries`（既定 1） | `{ text, model, stopReason, usage }`                                                             |
+| `fail`       | Stop and Error                               | `message`                                                                                                                              | なし。`message` を描画した文で実行を失敗にし、残りを飛ばす                                       |
+| `list`       | Sort / Limit / Remove Duplicates / Split Out | `items`（配列になるテンプレート） `unique` `sort` `limit` `pluck`（どれか 1 つ以上）                                                   | 加工した配列                                                                                     |
+| `workflow`   | Execute Workflow                             | `workflow`（呼ぶワークフローの id） `input`（呼んだ先の `trigger` になる値）                                                           | 呼んだ先の `{ <ステップ id>: 出力 }`。呼んだ先が失敗したら失敗                                   |
+| `datetime`   | Date & Time                                  | `value`（ISO 8601 か UNIX 秒。省略すると今） `add`（`days` `hours` `minutes` `seconds`） `timezone`（既定 UTC）                        | `{ iso, unix, timezone, date, time, datetime, year, month, day, hour, minute, second, weekday }` |
 
 どのステップにも `if` で条件を書ける。偽ならそのステップだけ飛ばし、後続は続ける（n8n の IF に当たる）。
 
@@ -109,6 +113,9 @@ steps:
 - `set` と `loop` の `items` では、`"{{ steps.fetch.body.items }}"` のように `{{ }}` 1 つだけの文字列は、文字列にせず配列やオブジェクト、数値のまま取り出す
 - `loop` の中のステップでは `item`（今の要素）と `index`（0 始まり）が使え、外のステップの出力も引ける。中で `filter` が偽になった要素は、その要素だけ止めて出力から外す。入れ子の `loop` は書けない。1 回に回せるのは 100 件まで
 - ステップ id は `loop` の中も含めて、ワークフロー全体で重ならないようにする
+- `list` は重複を除く（`unique`）→ 並べ替える（`sort`）→ 件数を絞る（`limit`）→ 値を取り出す（`pluck`）の順に当てる。`unique` は `true` なら要素そのもの、パス（`user.id` など）ならその値で比べ、先に出たものを残す。`sort` は `by`（省くと要素そのもの）と `order`（`asc` / `desc`、既定 `asc`）で、数値は大小、それ以外は文字列で比べ、値の無い要素はどちらの順でも後ろに回す。1 回に扱えるのは 10000 件まで
+- `workflow` で呼べるのは、保存済みで定義が正しいワークフローだけ。呼んだ先のトリガーは使わず、`input` を `trigger` として上から順に動かす（`slack.post` の投稿先を省くなら `input` に `channel` を渡す）。テスト実行では呼んだ先も dry-run になる。自分を含む循環する呼び出しは失敗にし、深さは 5 段まで。`llm` の回数の上限は呼んだ先も合わせて数える
+- `datetime` の `add` は経過時間を足すので、夏時間の切り替えをまたぐと暦の上では 1 時間ずれる。`value` が数字だけなら UNIX 秒（Slack の `ts` の形も読める）として読む
 - `wait` や `llm` で長くかかるワークフローをスラッシュコマンドから動かすと、失敗の通知が届かないことがある（コマンドへの返信に使う URL は 30 分で切れる）。長い待機は定期実行かメッセージのトリガーで使う
 - `llm` の prompt に `{{ env.* }}` を入れない。返答の中で形を変えられると伏せ字にならず、Slack にも実行結果にも残る
 - `llm` は Claude API を呼ぶ。認証は `ant auth login`（ブラウザでサインイン）か、環境変数 `ANTHROPIC_API_KEY`。安全上の理由で断られたときは、API 側の既定のフォールバック先のモデルで続ける。それでも断られたら失敗にする

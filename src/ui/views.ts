@@ -118,6 +118,33 @@ export const createViews = (t: Messages) => {
         return [["values", formatJson(step.values)]];
       case "filter":
         return [[t.filterCondition, describeCondition(step.condition)]];
+      case "fail":
+        return [["message", step.message]];
+      case "list":
+        return [
+          ["items", step.items],
+          ...(step.unique === undefined
+            ? []
+            : [["unique", step.unique === true ? t.listItem : step.unique] as Field]),
+          ...(step.sort === undefined
+            ? []
+            : [["sort", `${step.sort.by ?? t.listItem} ${step.sort.order}`] as Field]),
+          ...(step.limit === undefined ? [] : [["limit", String(step.limit)] as Field]),
+          ...(step.pluck === undefined ? [] : [["pluck", step.pluck] as Field]),
+        ];
+      case "workflow":
+        return [
+          ["workflow", step.workflow],
+          ...(Object.keys(step.input).length === 0
+            ? []
+            : [["input", formatJson(step.input)] as Field]),
+        ];
+      case "datetime":
+        return [
+          ["value", step.value ?? t.now],
+          ...(step.add === undefined ? [] : [["add", formatJson(step.add)] as Field]),
+          ["timezone", step.timezone],
+        ];
       case "wait":
         return [["seconds", String(step.seconds)]];
       case "llm":
@@ -200,6 +227,13 @@ export const createViews = (t: Messages) => {
                   <table><tbody>${iteration.steps.map(stepRow)}</tbody></table>
                 </div>`,
               )}
+            </details>`
+      }
+      ${
+        step.calls === undefined
+          ? ""
+          : html`<details><summary>${t.calls(step.calls.length)}</summary>
+              <div class="iteration"><table><tbody>${step.calls.map(stepRow)}</tbody></table></div>
             </details>`
       }
       ${step.input === undefined ? "" : html`<details><summary>input</summary><pre>${formatJson(step.input)}</pre></details>`}

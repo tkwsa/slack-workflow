@@ -21,6 +21,9 @@ export type Messages = {
   filterCondition: string;
   iterations: (count: number) => string;
   iterationIndex: (index: number) => string;
+  calls: (count: number) => string;
+  now: string;
+  listItem: string;
   runMode: (mode: "live" | "test") => string;
   stoppedBy: (stepId: string) => string;
   skipCause: (cause: SkipCause) => string;
@@ -66,6 +69,9 @@ const ja: Messages = {
   filterCondition: "通す条件",
   iterations: (count) => `要素ごとの結果（${count} 件）`,
   iterationIndex: (index) => `${index} 件目`,
+  calls: (count) => `呼んだワークフローの結果（${count} ステップ）`,
+  now: "（今）",
+  listItem: "（要素そのもの）",
   runMode: (mode) => (mode === "test" ? "テスト（Slack へは投稿しない）" : "本番"),
   stoppedBy: (stepId) => `${stepId} で止まった`,
   skipCause: (cause) => {
@@ -132,6 +138,9 @@ const en: Messages = {
   filterCondition: "pass when",
   iterations: (count) => `Results per item (${count})`,
   iterationIndex: (index) => `Item ${index}`,
+  calls: (count) => `Results of the called workflow (${count} steps)`,
+  now: "(now)",
+  listItem: "(the item itself)",
   runMode: (mode) => (mode === "test" ? "Test (not posted to Slack)" : "Live"),
   stoppedBy: (stepId) => `Stopped at ${stepId}`,
   skipCause: (cause) => {

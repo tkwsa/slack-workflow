@@ -49,6 +49,7 @@ const engineDeps: EngineDeps = {
   env: workflowEnv,
   llm: limitConcurrency(createAnthropicLlm(), positiveIntEnv("LLM_MAX_CONCURRENCY")),
   llmMaxCallsPerRun: positiveIntEnv("LLM_MAX_CALLS_PER_RUN"),
+  workflows: (id) => store.workflow(id),
 };
 const run = createRunner(engineDeps, history);
 
