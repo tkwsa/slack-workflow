@@ -61,12 +61,12 @@ steps:
 
 ### トリガー
 
-| type       | 項目                                  | 起動するとき                                             | テンプレートで使える値                                            |
-| ---------- | ------------------------------------- | -------------------------------------------------------- | ----------------------------------------------------------------- |
-| `command`  | `command`                             | スラッシュコマンド                                       | `trigger.user` `trigger.channel` `trigger.command` `trigger.text` |
-| `message`  | `pattern`（正規表現）                 | 本文が pattern に当たるメッセージ                        | `trigger.user` `trigger.channel` `trigger.text` `trigger.ts`      |
-| `mention`  | `pattern`（省略可）                   | App へのメンション（本文は先頭のメンションを外したもの） | 同上                                                              |
-| `schedule` | `cron` `channel` `timezone`（省略可） | cron の時刻                                              | `trigger.channel` `trigger.firedAt`                               |
+| type       | 項目                                       | 起動するとき                                             | テンプレートで使える値                                                                       |
+| ---------- | ------------------------------------------ | -------------------------------------------------------- | -------------------------------------------------------------------------------------------- |
+| `command`  | `command`                                  | スラッシュコマンド                                       | `trigger.user` `trigger.channel` `trigger.command` `trigger.text`                            |
+| `message`  | `pattern`（正規表現） `bots`（既定 false） | 本文が pattern に当たるメッセージ                        | `trigger.user` `trigger.channel` `trigger.text` `trigger.ts`（bot の投稿なら `trigger.bot`） |
+| `mention`  | `pattern`（省略可） `bots`（既定 false）   | App へのメンション（本文は先頭のメンションを外したもの） | 同上                                                                                         |
+| `schedule` | `cron` `channel` `timezone`（省略可）      | cron の時刻                                              | `trigger.channel` `trigger.firedAt`                                                          |
 
 ### ステップ
 
@@ -143,7 +143,9 @@ onError:
 
 - Slack の入力を URL や JSON に埋め込むときは、フィルタでエスケープする。`{{ trigger.text | url }}` は URL 用、`{{ trigger.text | json }}` は JSON の値（引用符付き）になる。そのまま埋め込むと、入力でクエリや JSON を書き換えられる
 - API トークンなどは YAML に書かず、`WF_` で始まる環境変数に置いて `{{ env.WF_API_TOKEN }}` で引く。`WF_` 以外（Slack のトークンなど）は引けない。4 文字以上の値は、実行結果の画面とログで `***` になる
-- 編集・削除やスレッドからのチャンネル同時投稿など、subtype 付きのメッセージでは起動しない
+- 編集・削除やスレッドからのチャンネル同時投稿など、subtype 付きのメッセージでは起動しない（Webhook などからの bot の投稿 `bot_message` は除く）
+- bot の投稿（監視ツールのアラートなど）では、既定では起動しない。`message` / `mention` トリガーに `bots: true` を書くと起動し、`trigger.bot` に投稿元の bot id が入る。tasuki 自身の投稿では、無限ループを防ぐため `bots` に関わらず起動しない。ただし `bots: true` のワークフローが Webhook や別の bot を経由して同じチャンネルに投稿すると、自分の投稿としては捨てられずにループしうる。そのため bot の投稿での起動は、ワークフローとチャンネルの組ごとに 1 分 5 回までにしている（超えた分は起動せずログに残す）
+- bot の投稿では、`message` の pattern を本文に添付（attachments）の pretext / title / text（無ければ fallback）をつなげた文に当てる。アラートは本文が空で添付にだけ中身があることが多いため。`trigger.text` もこの文になる。人の投稿と `mention` は今までどおり本文だけ
 
 ## 画面
 

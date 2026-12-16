@@ -47,8 +47,17 @@ const triggerSchema = z.discriminatedUnion("type", [
     type: z.literal("command"),
     command: z.string().regex(/^\/[a-z0-9_-]+$/, "/ で始まるコマンド名にする"),
   }),
-  z.object({ type: z.literal("message"), pattern: regExpPattern }),
-  z.object({ type: z.literal("mention"), pattern: regExpPattern.optional() }),
+  z.object({
+    type: z.literal("message"),
+    pattern: regExpPattern,
+    /** ほかの bot（監視ツールのアラートなど）の投稿でも起動する。tasuki 自身の投稿では起動しない */
+    bots: z.boolean().default(false),
+  }),
+  z.object({
+    type: z.literal("mention"),
+    pattern: regExpPattern.optional(),
+    bots: z.boolean().default(false),
+  }),
   z
     .object({
       type: z.literal("schedule"),

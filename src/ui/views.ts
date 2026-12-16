@@ -166,8 +166,17 @@ export const createViews = (t: Messages) => {
     ...typeFields(step),
   ];
 
-  const triggerFields = (trigger: Trigger): Field[] =>
-    trigger.type === "schedule" ? [["channel", trigger.channel]] : [];
+  const triggerFields = (trigger: Trigger): Field[] => {
+    switch (trigger.type) {
+      case "schedule":
+        return [["channel", trigger.channel]];
+      case "message":
+      case "mention":
+        return opt("bots", trigger.bots ? "true" : undefined);
+      case "command":
+        return [];
+    }
+  };
 
   const node = (
     label: string,

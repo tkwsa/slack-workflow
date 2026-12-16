@@ -3,9 +3,20 @@ import type { SlackPoster } from "../workflow/engine.ts";
 import type { Runner } from "../workflow/runner.ts";
 import type { JsonObject, Workflow } from "../workflow/schema.ts";
 import type { WorkflowStore } from "../workflow/store.ts";
-import { matchCommand, matchMention, matchMessage, stripMention } from "./match.ts";
+import {
+  createBotRateLimit,
+  isOwnPost,
+  matchCommand,
+  matchMention,
+  matchMessage,
+  messageText,
+  stripMention,
+} from "./match.ts";
 
 type SlackConfig = { botToken: string; appToken: string };
+
+/** bot の投稿で起動できる回数（ワークフローとチャンネルの組ごと、1 分あたり） */
+const BOT_RUNS_PER_MINUTE = 5;
 
 /**
  * Socket Mode で動かす。公開 URL なしで手元から Slack につながる。
@@ -34,6 +45,19 @@ export const createBoltApp = (config: SlackConfig): { app: App; poster: SlackPos
  * Slack は 3 秒以内の応答を求めるので、コマンドは先に ack してから実行する。
  */
 export const registerHandlers = (app: App, store: WorkflowStore, run: Runner): void => {
+  const allowBotRun = createBotRateLimit({ max: BOT_RUNS_PER_MINUTE, windowMs: 60_000 });
+  /** bot の投稿で起動するワークフローのうち、回数の上限に収まるものだけ（超えたものはログに残す） */
+  const throttle = (workflows: Workflow[], channel: string): Workflow[] =>
+    workflows.filter((workflow) => {
+      const allowed = allowBotRun(`${workflow.id}:${channel}`, Date.now());
+      if (!allowed) {
+        console.warn(
+          `[slack] bot の投稿での起動が 1 分に ${BOT_RUNS_PER_MINUTE} 回を超えたので止めた（${workflow.id} / ${channel}）`,
+        );
+      }
+      return allowed;
+    });
+
   const runAll = (workflows: Workflow[], trigger: JsonObject) =>
     Promise.all(
       workflows.map((workflow) => run(workflow, trigger, { mode: "live", source: "slack" })),
@@ -67,26 +91,35 @@ export const registerHandlers = (app: App, store: WorkflowStore, run: Runner): v
     }
   });
 
-  app.message(async ({ message }) => {
-    // 編集・削除などの subtype 付きと、Bot 自身の投稿（無限ループ防止）は無視する
-    if (message.subtype !== undefined || message.bot_id !== undefined) return;
-    const text = message.text ?? "";
-    await runAll(matchMessage(await store.workflows(), text), {
-      user: message.user,
+  app.message(async ({ message, context }) => {
+    // 編集・削除などの subtype 付きは無視する。bot_message（Webhook などからの投稿）は受ける
+    if (message.subtype !== undefined && message.subtype !== "bot_message") return;
+    const user = "user" in message ? message.user : undefined;
+    if (isOwnPost({ botId: message.bot_id, user }, context)) return;
+    const fromBot = message.bot_id !== undefined;
+    // 添付の文をつなげるのは bot の投稿だけ（人の投稿の判定と trigger.text は今までどおり本文だけ）
+    const text = fromBot ? messageText(message) : (message.text ?? "");
+    const matched = matchMessage(await store.workflows(), text, fromBot);
+    await runAll(fromBot ? throttle(matched, message.channel) : matched, {
+      user: user ?? "",
       channel: message.channel,
       text,
       ts: message.ts,
+      ...(fromBot ? { bot: message.bot_id ?? "" } : {}),
     });
   });
 
-  app.event("app_mention", async ({ event }) => {
-    if (event.bot_id !== undefined) return;
+  app.event("app_mention", async ({ event, context }) => {
+    if (isOwnPost({ botId: event.bot_id, user: event.user }, context)) return;
+    const fromBot = event.bot_id !== undefined;
     const text = stripMention(event.text);
-    await runAll(matchMention(await store.workflows(), text), {
+    const matched = matchMention(await store.workflows(), text, fromBot);
+    await runAll(fromBot ? throttle(matched, event.channel) : matched, {
       user: event.user ?? "",
       channel: event.channel,
       text,
       ts: event.ts,
+      ...(fromBot ? { bot: event.bot_id ?? "" } : {}),
     });
   });
 
