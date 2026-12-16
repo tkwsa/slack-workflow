@@ -1,0 +1,35 @@
+<section id="how">
+  <h2>How it works</h2>
+  <div class="cards">
+    <article>
+      <h3>Triggers from Slack</h3>
+      <p>
+        Slash commands, messages matching a pattern, mentions of the app, or a cron schedule. Slack
+        connects over Socket Mode, so no public URL is needed.
+      </p>
+    </article>
+    <article>
+      <h3>Steps that pass results on</h3>
+      <p>
+        Every step can read the trigger and earlier steps with
+        <code>{{ steps.&lt;id&gt;.* }}</code>. Add <code>if</code> to any step, stop early with
+        <code>filter</code>, and loop over arrays.
+      </p>
+    </article>
+    <article>
+      <h3>A UI to view, edit and test</h3>
+      <p>
+        See each workflow as a flow, edit the YAML, and test-run it with any input before saving.
+        Test runs never post to Slack, send only GET HTTP requests unless a step opts in, and show
+        every step's input and output.
+      </p>
+    </article>
+    <article>
+      <h3>Claude when you need it</h3>
+      <p>
+        The <code>llm</code> step calls the Claude API, with limits on concurrency, calls per run,
+        timeouts and retries so costs stay predictable.
+      </p>
+    </article>
+  </div>
+</section>

@@ -1,0 +1,62 @@
+/* 冒頭の紹介とワークフローの例 */
+.hero {
+  padding: 4rem 0 2.5rem;
+  max-width: 52rem;
+}
+.eyebrow {
+  color: var(--wanoiro-accent);
+  font-weight: 600;
+  margin: 0 0 0.5rem;
+}
+h1 {
+  font-size: clamp(1.9rem, 4vw, 2.8rem);
+  line-height: 1.2;
+  margin: 0 0 1.25rem;
+  letter-spacing: -0.01em;
+}
+.lead {
+  font-size: 1.15rem;
+  color: var(--wanoiro-muted);
+  margin: 0 0 1.75rem;
+}
+.cta {
+  display: flex;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+}
+.note {
+  color: var(--wanoiro-muted);
+  font-size: 0.9rem;
+  margin-top: 1rem;
+}
+
+.example {
+  display: grid;
+  grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+  gap: 1.5rem;
+  align-items: center;
+  padding: 1rem 0 3rem;
+}
+.code {
+  background: var(--wanoiro-surface);
+  color: var(--wanoiro-foreground);
+  border-radius: 10px;
+  overflow: hidden;
+}
+.code-title {
+  font-size: 0.8rem;
+  color: var(--wanoiro-comment);
+  padding: 0.6rem 1rem;
+  border-bottom: 1px solid var(--wanoiro-border);
+}
+.code pre {
+  margin: 0;
+  padding: 1rem;
+  overflow-x: auto;
+}
+.code .k {
+  color: var(--wanoiro-keyword);
+}
+.code .s {
+  color: var(--wanoiro-string);
+}
