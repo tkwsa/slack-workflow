@@ -1,5 +1,9 @@
 # tasuki
 
+[![CI](https://github.com/tkwsa/tasuki/actions/workflows/ci.yml/badge.svg)](https://github.com/tkwsa/tasuki/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+[![Demo](https://img.shields.io/badge/demo-tasuki.tkwsa.dev-orange)](https://tasuki.tkwsa.dev/demo/)
+
 English | [日本語](README.ja.md)
 
 Slack workflows whose steps hand their results to the next, like the _tasuki_ sash that runners pass along in an ekiden relay.

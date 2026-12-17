@@ -1,5 +1,9 @@
 # tasuki
 
+[![CI](https://github.com/tkwsa/tasuki/actions/workflows/ci.yml/badge.svg)](https://github.com/tkwsa/tasuki/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+[![Demo](https://img.shields.io/badge/demo-tasuki.tkwsa.dev-orange)](https://tasuki.tkwsa.dev/demo/)
+
 [English](README.md) | 日本語
 
 駅伝の襷のように、ステップが前の結果を次へ渡していく Slack のワークフロー。
