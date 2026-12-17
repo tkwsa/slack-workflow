@@ -1,0 +1,67 @@
+/* 機能の紹介、ステップの表、始め方。狭い画面での調整もここに置く */
+.cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr));
+  gap: 1rem;
+}
+.cards article {
+  border: 1px solid var(--wanoiro-border);
+  border-radius: 10px;
+  padding: 1.1rem 1.25rem;
+  background: var(--wanoiro-surface);
+}
+.cards h3 {
+  margin: 0 0 0.4rem;
+  font-size: 1.05rem;
+}
+.cards p {
+  margin: 0;
+  color: var(--wanoiro-muted);
+}
+
+table {
+  border-collapse: collapse;
+  width: 100%;
+}
+th,
+td {
+  text-align: left;
+  padding: 0.55rem 0.75rem;
+  border-bottom: 1px solid var(--wanoiro-border);
+  vertical-align: top;
+}
+th {
+  color: var(--wanoiro-muted);
+  font-weight: 600;
+  font-size: 0.9rem;
+}
+td:first-child {
+  white-space: nowrap;
+  width: 9rem;
+}
+
+.shell {
+  background: var(--wanoiro-surface);
+  color: var(--wanoiro-foreground);
+  border-radius: 10px;
+  padding: 1rem;
+  overflow-x: auto;
+}
+
+footer {
+  border-top: 1px solid var(--wanoiro-border);
+  margin-top: 2rem;
+  padding-top: 1rem;
+  padding-bottom: 2rem;
+  color: var(--wanoiro-muted);
+  font-size: 0.9rem;
+}
+
+@media (max-width: 720px) {
+  .example {
+    grid-template-columns: 1fr;
+  }
+  .top nav a:not(.button) {
+    display: none;
+  }
+}

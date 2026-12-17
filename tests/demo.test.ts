@@ -4,7 +4,8 @@ import { join } from "node:path";
 import { after, before, describe, it } from "node:test";
 import type { Hono } from "hono";
 import { createDemoApp } from "../src/demo/app.ts";
-import { memoryFiles, readAllFiles, WorkflowStore } from "../src/workflow/store.ts";
+import { WorkflowStore } from "../src/workflow/store.ts";
+import { memoryFiles, readAllFiles } from "../src/workflow/store-files.ts";
 import { directoryFiles } from "../src/workflow/store-fs.ts";
 
 const WORKFLOWS = "src/demo/workflows";
@@ -30,7 +31,9 @@ describe("デモ", () => {
     const store = new WorkflowStore(memoryFiles(sources));
     const entries = await store.list();
     assert.ok(entries.length > 0);
-    for (const entry of entries) assert.equal(entry.ok, true, `${entry.id} が読めない`);
+    for (const entry of entries) {
+      assert.equal(entry.ok, true, `${entry.id} が読めない`);
+    }
   });
 
   it("画面は英語で出る", async () => {

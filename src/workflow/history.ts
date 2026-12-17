@@ -17,10 +17,14 @@ export class RunHistory {
   list(workflowId?: string): RunResult[] {
     return workflowId === undefined
       ? this.#runs
-      : this.#runs.filter((run) => run.workflowId === workflowId);
+      : this.#runs.filter(function (run) {
+          return run.workflowId === workflowId;
+        });
   }
 
   get(runId: string): RunResult | undefined {
-    return this.#runs.find((run) => run.id === runId);
+    return this.#runs.find(function (run) {
+      return run.id === runId;
+    });
   }
 }

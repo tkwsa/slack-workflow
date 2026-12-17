@@ -60,7 +60,9 @@ export const fakeLlm = (
 /** 定義を読み、不正なら例外にする */
 export const loadWorkflow = (source: string): Workflow => {
   const result = parseWorkflow(source);
-  if (!result.ok) throw new Error(result.errors.join(", "));
+  if (!result.ok) {
+    throw new Error(result.errors.join(", "));
+  }
   return result.workflow;
 };
 
@@ -77,7 +79,9 @@ ${steps}`);
 /** steps だけを書いて読み、不正なら例外にする */
 export const load = (steps: string, id = "wf"): Workflow => {
   const result = parseSteps(steps, id);
-  if (!result.ok) throw new Error(result.errors.join(", "));
+  if (!result.ok) {
+    throw new Error(result.errors.join(", "));
+  }
   return result.workflow;
 };
 

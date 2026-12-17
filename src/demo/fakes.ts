@@ -36,7 +36,7 @@ const SAMPLE_RESPONSES = new Map<string, unknown>(
  * 外には出ず、決まった返答を返す fetch。
  * 同梱のワークフローが叩く URL にはそれらしい応答を、それ以外には呼ばれた内容を返す。
  */
-export const demoFetch = (async (input: string | URL | Request, init?: RequestInit) => {
+export const demoFetch = async function (input: string | URL | Request, init?: RequestInit) {
   const url = input instanceof Request ? input.url : String(input);
   const body = SAMPLE_RESPONSES.get(url) ?? {
     note: SIMULATED,
@@ -44,7 +44,7 @@ export const demoFetch = (async (input: string | URL | Request, init?: RequestIn
     url,
   };
   return Response.json(body);
-}) as typeof fetch;
+} as typeof fetch;
 
 /** Claude API を呼ばず、依頼の中身を短く返す LLM */
 export const demoLlm: LlmClient = {
