@@ -1,66 +1,72 @@
 # tasuki
 
-駅伝の襷のように、ステップが前の結果を次へ渡していく Slack のワークフロー。
+[![CI](https://github.com/tkwsa/tasuki/actions/workflows/ci.yml/badge.svg)](https://github.com/tkwsa/tasuki/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+[![Demo](https://img.shields.io/badge/demo-tasuki.tkwsa.dev-orange)](https://tasuki.tkwsa.dev/demo/)
 
-Slack App（[Bolt for JavaScript](https://docs.slack.dev/tools/bolt-js/)）で動くワークフローを YAML で定義し、ブラウザで閲覧・編集・テスト実行できるようにした手元用の試作。
+English | [日本語](README.ja.md)
 
-- ワークフローは `workflows/*.yaml` に 1 ファイル 1 本で置く。画面で保存すると、このファイルが書き換わる
-- Slack とは既定では Socket Mode でつなぐので、公開 URL は要らない（HTTP の Events API でも受けられる）
-- Slack のトークンが無くても、画面とテスト実行は動く
+Slack workflows whose steps hand their results to the next, like the _tasuki_ sash that runners pass along in an ekiden relay.
 
-## 動かし方
+A local prototype that runs workflows defined in YAML on a Slack app ([Bolt for JavaScript](https://docs.slack.dev/tools/bolt-js/)), with a browser UI to view, edit and test-run them.
 
-Node.js 24 以上と pnpm が要る。
+- Each workflow is one file in `workflows/*.yaml`. Saving in the UI rewrites that file
+- By default tasuki connects to Slack over Socket Mode, so no public URL is needed (it can also receive requests over the HTTP Events API)
+- The UI and test runs work without Slack tokens
+
+## Getting started
+
+Requires Node.js 24 or later and pnpm.
 
 ```sh
 pnpm install
-cp .env.example .env   # Slack につなぐときだけトークンを書く
+cp .env.example .env   # add tokens only when connecting to Slack
 pnpm dev               # http://127.0.0.1:3000
 ```
 
-### Slack につなぐ
+### Connecting to Slack
 
-1. [Slack API](https://api.slack.com/apps) で「Create New App」→「From an app manifest」を選び、`slack-app-manifest.yaml` を貼り付ける
-2. 「Basic Information」→「App-Level Tokens」で `connections:write` のトークン（`xapp-`）を作り、`SLACK_APP_TOKEN` に書く
-3. ワークスペースにインストールし、「OAuth & Permissions」の Bot User OAuth Token（`xoxb-`）を `SLACK_BOT_TOKEN` に書く
-4. 使うチャンネルに App を招待する
+1. On [Slack API](https://api.slack.com/apps), choose "Create New App" → "From an app manifest" and paste `slack-app-manifest.yaml`
+2. Under "Basic Information" → "App-Level Tokens", create a token (`xapp-`) with `connections:write` and set it as `SLACK_APP_TOKEN`
+3. Install the app to your workspace and set the Bot User OAuth Token (`xoxb-`) from "OAuth & Permissions" as `SLACK_BOT_TOKEN`
+4. Invite the app to the channels you use
 
-スラッシュコマンドは Slack 側にも登録が要る。ワークフローでコマンドを増やしたら、マニフェストにも足して App を更新する。
+Slash commands must also be registered on the Slack side. When a workflow adds a command, add it to the manifest too and update the app.
 
-応答が遅れて Slack が同じイベントを送り直したとき（理由が `http_timeout`）は、二重に動かさないよう捨てる。接続エラーなどで最初の配信が届かなかった送り直しは動かす。Socket Mode と HTTP のどちらでも同じ。
+When Slack resends an event because the response was late (reason `http_timeout`), tasuki drops it so the workflow doesn't run twice. Resends after a connection error or similar, where the first delivery never arrived, still run. This is the same for Socket Mode and HTTP.
 
-### HTTP（Events API）で受ける
+### Receiving over HTTP (Events API)
 
-Socket Mode は Slack と常につながっているので、プロセスを動かし続ける必要がある。リクエストが来たときだけ起動する環境（Cloud Run の最小インスタンス数 0 など）で動かすときは、HTTP で受ける。
+Socket Mode keeps a connection open to Slack, so the process has to keep running. In environments that start only when a request arrives (such as Cloud Run with a minimum of 0 instances), receive over HTTP instead.
 
-1. `.env` に `SLACK_MODE=http` と `SLACK_SIGNING_SECRET`（「Basic Information」の Signing Secret）を書く。`SLACK_APP_TOKEN` は要らない
-2. Slack からのリクエストは `SLACK_PORT`（既定 3001）・`SLACK_HOST`（既定 0.0.0.0）の `/slack/events` で受ける。公開 URL をここへ向ける
-3. マニフェストの `settings.socket_mode_enabled` を `false` にし、`settings.event_subscriptions.request_url` と各スラッシュコマンドの `url` に `https://<公開 URL>/slack/events` を書いて App を更新する
+1. Set `SLACK_MODE=http` and `SLACK_SIGNING_SECRET` (the Signing Secret under "Basic Information") in `.env`. `SLACK_APP_TOKEN` isn't needed
+2. Requests from Slack are received at `/slack/events` on `SLACK_PORT` (default 3001) and `SLACK_HOST` (default 0.0.0.0). Point your public URL there
+3. In the manifest, set `settings.socket_mode_enabled` to `false`, set `settings.event_subscriptions.request_url` and each slash command's `url` to `https://<public URL>/slack/events`, and update the app
 
-- リクエストの署名は Bolt が検証する。コマンドとイベントは先に応答（ack）してからワークフローを動かすので、インスタンスが動いている間は Slack の 3 秒の制限に収まる。0 台から起動するときは起動に 3 秒を超えることがあり、スラッシュコマンドは Slack にタイムアウトと表示される（ワークフロー自体は後で動く）
-- `SLACK_PORT` は画面の `PORT` と別にする（同じなら起動を止める）。HTTP では受け口を開けなかったら起動を止める。Cloud Run のように `PORT` を基盤が決める環境では、コンテナのポートを `SLACK_PORT` に合わせ、画面の `PORT` は別の値にする
-- 応答の後もワークフローは動き続ける。応答を返すと CPU を絞る環境では、リクエストの処理中以外も CPU を割り当てる設定にする（Cloud Run なら「CPU を常に割り当てる」）。そうしないと長いワークフローが途中で止まる
-- 停止の合図（SIGTERM）を受けると、実行中のワークフローを 8 秒まで待ってから終わる。それより長いものは途中で切れる
-- 画面（`PORT` / `HOST`）は別のポートのままで、認証が無いので公開しない
-- 定期実行（`schedule` トリガー）はプロセスの中の時計で動くので、インスタンスが 0 台の間は動かない。定期実行を使うなら最小インスタンス数を 1 にするか、Socket Mode で動かす
+- Bolt verifies request signatures. Commands and events are acknowledged before the workflow runs, so they stay within Slack's 3-second limit while an instance is running. Starting from 0 instances can take more than 3 seconds, and Slack then shows a timeout for slash commands (the workflow still runs afterwards)
+- Keep `SLACK_PORT` different from the UI's `PORT` (tasuki refuses to start if they are the same). Over HTTP, tasuki also refuses to start if it can't open the listener. On platforms that set `PORT` for you, such as Cloud Run, set the container port to `SLACK_PORT` and give the UI's `PORT` a different value
+- Workflows keep running after the response. On platforms that throttle CPU once a response is sent, allocate CPU outside request handling too (on Cloud Run, "CPU always allocated"). Otherwise long workflows stop partway
+- On a stop signal (SIGTERM), tasuki waits up to 8 seconds for running workflows before exiting. Longer ones are cut off
+- The UI (`PORT` / `HOST`) stays on its own port and has no authentication, so don't expose it
+- Scheduled runs (the `schedule` trigger) use a clock inside the process, so they don't run while there are 0 instances. If you use them, set the minimum instances to 1 or run in Socket Mode
 
-### 紹介ページとデモ
+### Landing page and demo
 
-`site/` に紹介ページ（英語）を、`src/demo/` にブラウザだけで動くデモを置いている。デモは `src/demo/workflows/*.yaml`（英語のサンプル）を埋め込み、画面とエンジンをそのままブラウザで英語表示で動かす（エンジンのエラー文は日本語のまま）。Slack への投稿・HTTP・LLM は作り物の返答にし、外には出ない。編集はメモリにだけ残り、再読み込みで元に戻る。
+`site/` holds the landing page (in English) and `src/demo/` holds a demo that runs entirely in the browser. The demo embeds `src/demo/workflows/*.yaml` (English samples) and runs the real UI and engine in the browser with the UI in English (engine error messages stay in Japanese). Slack posts, HTTP and LLM calls return simulated replies and never leave the browser. Edits are kept only in memory and are lost on reload.
 
 ```sh
-pnpm build:site   # site-dist/ に書き出す
-pnpm dev:site     # 書き出して http://127.0.0.1:8000 で配る（デモは /demo/）
+pnpm build:site   # write to site-dist/
+pnpm dev:site     # build and serve at http://127.0.0.1:8000 (the demo is at /demo/)
 ```
 
-Cloudflare Pages に置くときは、ビルドコマンドを `pnpm build:site`、出力先を `site-dist` にする。デモの中の画面は `/demo/#/workflows/hello` のように URL のハッシュで表すので、配信側の書き換え設定は要らない。
+To host it on Cloudflare Pages, set the build command to `pnpm build:site` and the output directory to `site-dist`. Pages inside the demo are addressed with the URL hash, as in `/demo/#/workflows/hello`, so no rewrite rules are needed on the host.
 
-## ワークフローの書き方
+## Writing workflows
 
 ```yaml
-id: github-status # ファイル名（github-status.yaml）と同じにする
-name: GitHub の稼働状況
-description: 任意
+id: github-status # must match the file name (github-status.yaml)
+name: GitHub status
+description: optional
 trigger:
   type: command
   command: /gh-status
@@ -76,118 +82,118 @@ steps:
     text: "{{ steps.compose.text }}"
 ```
 
-### トリガー
+### Triggers
 
-| type       | 項目                                       | 起動するとき                                             | テンプレートで使える値                                                                       |
-| ---------- | ------------------------------------------ | -------------------------------------------------------- | -------------------------------------------------------------------------------------------- |
-| `command`  | `command`                                  | スラッシュコマンド                                       | `trigger.user` `trigger.channel` `trigger.command` `trigger.text`                            |
-| `message`  | `pattern`（正規表現） `bots`（既定 false） | 本文が pattern に当たるメッセージ                        | `trigger.user` `trigger.channel` `trigger.text` `trigger.ts`（bot の投稿なら `trigger.bot`） |
-| `mention`  | `pattern`（省略可） `bots`（既定 false）   | App へのメンション（本文は先頭のメンションを外したもの） | 同上                                                                                         |
-| `schedule` | `cron` `channel` `timezone`（省略可）      | cron の時刻                                              | `trigger.channel` `trigger.firedAt`                                                          |
+| type       | Fields                                                | Runs when                                                       | Values available in templates                                                                  |
+| ---------- | ----------------------------------------------------- | --------------------------------------------------------------- | ---------------------------------------------------------------------------------------------- |
+| `command`  | `command`                                             | A slash command is used                                         | `trigger.user` `trigger.channel` `trigger.command` `trigger.text`                              |
+| `message`  | `pattern` (regular expression) `bots` (default false) | A message's text matches the pattern                            | `trigger.user` `trigger.channel` `trigger.text` `trigger.ts` (`trigger.bot` for posts by bots) |
+| `mention`  | `pattern` (optional) `bots` (default false)           | The app is mentioned (the text has the leading mention removed) | Same as above                                                                                  |
+| `schedule` | `cron` `channel` `timezone` (optional)                | At the cron time                                                | `trigger.channel` `trigger.firedAt`                                                            |
 
-### ステップ
+### Steps
 
-ステップは上から順に動く。途中で失敗したら、残りは実行しない。
+Steps run from top to bottom. If one fails, the rest don't run.
 
-| type         | n8n でいうと                                 | 項目                                                                                                                                   | 出力                                                                                             |
-| ------------ | -------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------ |
-| `template`   |                                              | `text`                                                                                                                                 | `{ text }`                                                                                       |
-| `http`       | HTTP Request                                 | `url` `method`（既定 GET） `headers` `body` `sendInTest`（既定 false）                                                                 | `{ status, ok, body }`。JSON なら body はオブジェクト。4xx/5xx は失敗                            |
-| `slack.post` | Slack                                        | `text` `channel`（既定はトリガーのチャンネル） `thread`（true でトリガーのスレッドに返信）                                             | `{ channel, ts }`                                                                                |
-| `set`        | Edit Fields (Set)                            | `values`（中の文字列をテンプレートとして描画したもの）                                                                                 | `values` を描画したもの                                                                          |
-| `filter`     | Filter                                       | `condition`                                                                                                                            | `{ passed }`。偽なら残りのステップを飛ばして終える（失敗ではない）                               |
-| `loop`       | Loop Over Items                              | `items`（配列になるテンプレート） `steps`（要素ごとに動かすステップ）                                                                  | 要素ごとの `{ <中のステップ id>: 出力 }` の配列                                                  |
-| `wait`       | Wait                                         | `seconds`（3600 まで）                                                                                                                 | `{ waitedSeconds }`                                                                              |
-| `llm`        | AI（Anthropic）                              | `prompt` `system` `model`（既定 claude-opus-5-5） `maxTokens`（既定 4096） `effort` `timeoutSeconds`（既定 60） `maxRetries`（既定 1） | `{ text, model, stopReason, usage }`                                                             |
-| `fail`       | Stop and Error                               | `message`                                                                                                                              | なし。`message` を描画した文で実行を失敗にし、残りを飛ばす                                       |
-| `list`       | Sort / Limit / Remove Duplicates / Split Out | `items`（配列になるテンプレート） `unique` `sort` `limit` `pluck`（どれか 1 つ以上）                                                   | 加工した配列                                                                                     |
-| `workflow`   | Execute Workflow                             | `workflow`（呼ぶワークフローの id） `input`（呼んだ先の `trigger` になる値）                                                           | 呼んだ先の `{ <ステップ id>: 出力 }`。呼んだ先が失敗したら失敗                                   |
-| `datetime`   | Date & Time                                  | `value`（ISO 8601 か UNIX 秒。省略すると今） `add`（`days` `hours` `minutes` `seconds`） `timezone`（既定 UTC）                        | `{ iso, unix, timezone, date, time, datetime, year, month, day, hour, minute, second, weekday }` |
+| type         | In n8n terms                                 | Fields                                                                                                                                         | Output                                                                                           |
+| ------------ | -------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------ |
+| `template`   |                                              | `text`                                                                                                                                         | `{ text }`                                                                                       |
+| `http`       | HTTP Request                                 | `url` `method` (default GET) `headers` `body` `sendInTest` (default false)                                                                     | `{ status, ok, body }`. A JSON body becomes an object. 4xx/5xx fail the step                     |
+| `slack.post` | Slack                                        | `text` `channel` (default: the trigger's channel) `thread` (true replies in the trigger's thread)                                              | `{ channel, ts }`                                                                                |
+| `set`        | Edit Fields (Set)                            | `values` (strings inside are rendered as templates)                                                                                            | The rendered `values`                                                                            |
+| `filter`     | Filter                                       | `condition`                                                                                                                                    | `{ passed }`. If false, the remaining steps are skipped and the run ends (not a failure)         |
+| `loop`       | Loop Over Items                              | `items` (a template that yields an array) `steps` (steps to run for each item)                                                                 | An array of `{ <inner step id>: output }`, one per item                                          |
+| `wait`       | Wait                                         | `seconds` (up to 3600)                                                                                                                         | `{ waitedSeconds }`                                                                              |
+| `llm`        | AI (Anthropic)                               | `prompt` `system` `model` (default claude-opus-5-5) `maxTokens` (default 4096) `effort` `timeoutSeconds` (default 60) `maxRetries` (default 1) | `{ text, model, stopReason, usage }`                                                             |
+| `fail`       | Stop and Error                               | `message`                                                                                                                                      | None. Fails the run with the rendered `message` and skips the rest                               |
+| `list`       | Sort / Limit / Remove Duplicates / Split Out | `items` (a template that yields an array) `unique` `sort` `limit` `pluck` (at least one)                                                       | The transformed array                                                                            |
+| `workflow`   | Execute Workflow                             | `workflow` (the id of the workflow to call) `input` (the value that becomes the called workflow's `trigger`)                                   | The called workflow's `{ <step id>: output }`. Fails if the called workflow fails                |
+| `datetime`   | Date & Time                                  | `value` (ISO 8601 or UNIX seconds; now if omitted) `add` (`days` `hours` `minutes` `seconds`) `timezone` (default UTC)                         | `{ iso, unix, timezone, date, time, datetime, year, month, day, hour, minute, second, weekday }` |
 
-`steps` のどれかが失敗したときだけ動かすステップを `onError` に書ける（n8n の Error Workflow に当たる）。`steps` の出力に加えて、`{{ error.stepId }}`（失敗したステップ）と `{{ error.message }}`（理由）を引ける。
+Under `onError` you can list steps that run only when one of the `steps` fails (like n8n's Error Workflow). Besides the outputs of `steps`, they can read `{{ error.stepId }}` (the step that failed) and `{{ error.message }}` (the reason).
 
 ```yaml
 onError:
   - id: report-failure
     type: slack.post
     channel: C0123ALERT
-    text: "{{ error.stepId }} で失敗した: {{ error.message }}"
+    text: "{{ error.stepId }} failed: {{ error.message }}"
 ```
 
-- `onError` が失敗しても、実行の結果は元の失敗のまま（`onError` の結果は実行結果の画面に別の表で出る）
-- ステップ id は `steps` と `onError` で重ならないようにする
-- `workflow` ステップで呼んだ先の `onError` は動かさない。呼んだ先の失敗は呼んだ側の失敗になるので、呼んだ側の `onError` で拾う
-- ステップ数の上限（1000 個）で止まったときも知らせられるよう、`onError` の分は数え直す。`llm` の回数は数え直さず、`steps` と合わせて数える（`llm` の上限で失敗した実行では、`onError` の中の `llm` も失敗する）
-- スラッシュコマンドから動かして失敗したとき、`onError` がすべて成功していれば、本人だけに見える失敗の返信はしない（`onError` が失敗したら返す）
+- If `onError` fails, the run's result is still the original failure (the results of `onError` appear in a separate table on the run page)
+- Step ids must not overlap between `steps` and `onError`
+- The `onError` of a workflow called by a `workflow` step doesn't run. A failure in the called workflow becomes a failure of the caller, so handle it in the caller's `onError`
+- So that `onError` can still report a run stopped by the step limit (1000 steps), its steps are counted afresh. `llm` calls are not counted afresh; they are counted together with `steps` (in a run that failed on the `llm` limit, `llm` steps in `onError` also fail)
+- When a run started from a slash command fails and every `onError` step succeeds, tasuki doesn't send the user the failure reply that only they can see (it does if `onError` fails)
 
-どのステップにも `if` で条件を書ける。偽ならそのステップだけ飛ばし、後続は続ける（n8n の IF に当たる）。
+Any step can have an `if` condition. If it is false, only that step is skipped and the following steps continue (like n8n's IF).
 
 ```yaml
 - id: notify
   type: slack.post
-  text: 失敗が {{ steps.fetch.body.failed }} 件ある
+  text: There are {{ steps.fetch.body.failed }} failures
   if:
     value: "{{ steps.fetch.body.failed }}"
     gt: 0
 ```
 
-条件（`if` と `filter` の `condition`）は、`value` をテンプレートとして描画した文字列を 1 つの比べ方で比べる。
+A condition (`if`, or `condition` in `filter`) renders `value` as a template and compares the resulting string with one comparison.
 
-| 比べ方                | 真になるとき                                                      |
-| --------------------- | ----------------------------------------------------------------- |
-| `equals` `notEquals`  | 文字列が同じ / 違う（比べる側もテンプレートが使える）             |
-| `contains`            | 文字列を含む                                                      |
-| `matches`             | 正規表現に当たる                                                  |
-| `gt` `gte` `lt` `lte` | 数値として大きい / 以上 / 小さい / 以下（数値にならなければ失敗） |
-| `exists`              | `true` なら空でない、`false` なら空（値が無い・null も空）        |
+| Comparison            | True when                                                                            |
+| --------------------- | ------------------------------------------------------------------------------------ |
+| `equals` `notEquals`  | The strings are equal / different (the other side can use templates too)             |
+| `contains`            | The string contains the text                                                         |
+| `matches`             | The string matches the regular expression                                            |
+| `gt` `gte` `lt` `lte` | Greater / greater or equal / less / less or equal as numbers (fails if not a number) |
+| `exists`              | `true`: not empty; `false`: empty (a missing value or null is also empty)            |
 
-複数の条件は `all:`（すべて）か `any:`（どれか）の下に並べる。
+To combine conditions, list them under `all:` (every one) or `any:` (at least one).
 
-- `set` と `loop` の `items` では、`"{{ steps.fetch.body.items }}"` のように `{{ }}` 1 つだけの文字列は、文字列にせず配列やオブジェクト、数値のまま取り出す
-- `loop` の中のステップでは `item`（今の要素）と `index`（0 始まり）が使え、外のステップの出力も引ける。中で `filter` が偽になった要素は、その要素だけ止めて出力から外す。入れ子の `loop` は書けない。1 回に回せるのは 100 件まで
-- ステップ id は `loop` の中も含めて、ワークフロー全体で重ならないようにする
-- `list` は重複を除く（`unique`）→ 並べ替える（`sort`）→ 件数を絞る（`limit`）→ 値を取り出す（`pluck`）の順に当てる。`unique` は `true` なら要素そのもの、パス（`user.id` など）ならその値で比べ、先に出たものを残す。`unique` のパスの値が無い要素は、どれも同じ「値なし」として 1 件だけ残る。`sort` は `by`（省くと要素そのもの）と `order`（`asc` / `desc`、既定 `asc`）で、数値は大小、それ以外は文字列で比べ、数値は文字列より前に並べる。値の無い要素はどちらの順でも後ろに回す。1 回に扱えるのは 10000 件まで
-- `workflow` で呼べるのは、保存済みで定義が正しいワークフローだけ。呼んだ先のトリガーは使わず、`input` を `trigger` として上から順に動かす（`slack.post` の投稿先を省くなら `input` に `channel` を渡す）。テスト実行では呼んだ先も dry-run になる。自分を含む循環する呼び出しは失敗にし、深さは 5 段まで。`llm` の回数の上限は呼んだ先も合わせて数える
-- 1 回の実行で動かせるステップは、`loop` の中と `workflow` で呼んだ先も合わせて 1000 個まで（`if` で飛ばしたものは数えない）。`loop` の中で `workflow` を呼ぶと回数が掛け算で増えるので、超えたらそのステップを失敗にする。`onError` は `steps` とは別に数える
-- `datetime` の `add` は経過時間を足すので、夏時間の切り替えをまたぐと暦の上では 1 時間ずれる。`value` は時差付きの ISO 8601（`2026-12-16T09:00:00+09:00`、`Z` も可）か UNIX 秒（数字だけ。Slack の `ts` の形も読める）。時差の無い日時はサーバーの時刻で読まれてずれるので失敗にする。前の `datetime` の結果を渡すときは `iso` を使う
-- `wait` や `llm` で長くかかるワークフローをスラッシュコマンドから動かすと、失敗の通知が届かないことがある（コマンドへの返信に使う URL は 30 分で切れる）。長い待機は定期実行かメッセージのトリガーで使う
-- `llm` の prompt に `{{ env.* }}` を入れない。返答の中で形を変えられると伏せ字にならず、Slack にも実行結果にも残る
-- `llm` は Claude API を呼ぶ。認証は `ant auth login`（ブラウザでサインイン）か、環境変数 `ANTHROPIC_API_KEY`。安全上の理由で断られたときは、API 側の既定のフォールバック先のモデルで続ける。それでも断られたら失敗にする
-- `llm` の返答が `maxTokens` で切れたら失敗にする（途中で切れた文を投稿しない）。`timeoutSeconds` は 1 回の試行ごとの上限で、再試行するとおよそ (`maxRetries` + 1) 倍に、再試行の前の待ち（レート制限なら API が指定する秒数）を足した時間がかかる。その間は下の同時実行の枠を 1 つ使い続ける。文脈長の上限で切れたときも失敗にする
-- `llm` の呼び出しには上限がある。同時に走るのはプロセス全体で `LLM_MAX_CONCURRENCY` 件（既定 4）までで、超えた分は順番を待つ（待ち時間に上限は無く、`timeoutSeconds` にも含まれない）。1 回の実行で呼べるのは `loop` の中も含めて `LLM_MAX_CALLS_PER_RUN` 回（既定 20）までで、超えたらそのステップを失敗にする。回数はステップ単位で数え、SDK の再試行は数えないので、課金されるリクエストは最大でこの (`maxRetries` + 1) 倍になる。どちらも環境変数で変えられる
+- In `set` and in `loop`'s `items`, a string that is a single `{{ }}`, such as `"{{ steps.fetch.body.items }}"`, keeps the array, object or number as it is instead of becoming a string
+- Steps inside a `loop` can use `item` (the current item) and `index` (from 0), and can read the outputs of outer steps. When a `filter` inside is false, only that item stops and is left out of the output. `loop` can't be nested. One loop handles up to 100 items
+- Step ids must be unique across the whole workflow, including steps inside `loop`
+- `list` applies, in this order: remove duplicates (`unique`) → sort (`sort`) → limit the count (`limit`) → pick values (`pluck`). `unique: true` compares the items themselves; a path (such as `user.id`) compares that value, and the first occurrence is kept. Items without a value at the `unique` path all count as the same "no value", so only one of them is kept. `sort` takes `by` (the item itself if omitted) and `order` (`asc` / `desc`, default `asc`); numbers are compared by size and everything else as strings, with numbers before strings. Items without a value go last in either order. One step handles up to 10000 items
+- `workflow` can call only saved workflows with valid definitions. The called workflow's trigger isn't used; it runs from the top with `input` as its `trigger` (to omit the `slack.post` channel there, pass `channel` in `input`). In a test run, the called workflow is a dry run too. Calls that loop back, including to the workflow itself, fail, and calls can be nested up to 5 levels. The `llm` call limit counts the called workflows too
+- One run can execute up to 1000 steps, including steps inside `loop` and in workflows called by `workflow` (steps skipped by `if` don't count). Calling `workflow` inside `loop` multiplies the count, so the step that goes over the limit fails. `onError` is counted separately from `steps`
+- `datetime`'s `add` adds elapsed time, so across a daylight saving change the calendar time is off by an hour. `value` is ISO 8601 with an offset (`2026-12-16T09:00:00+09:00`; `Z` works too) or UNIX seconds (digits only; Slack's `ts` format also works). A date and time without an offset would be read in the server's time zone and shift, so it fails. To pass the result of an earlier `datetime`, use its `iso`
+- If a workflow that runs long because of `wait` or `llm` is started from a slash command, the failure notice may not arrive (the URL used to reply to the command expires after 30 minutes). Use long waits with scheduled or message triggers
+- Don't put `{{ env.* }}` in an `llm` prompt. If the reply changes its form, it won't be masked and will remain in Slack and in the run results
+- `llm` calls the Claude API. Authenticate with `ant auth login` (sign in in the browser) or the `ANTHROPIC_API_KEY` environment variable. When a request is declined for safety reasons, tasuki continues with the API's default fallback model. If that is declined too, the step fails
+- If an `llm` reply is cut off by `maxTokens`, the step fails (cut-off text is not posted). `timeoutSeconds` is the limit for each attempt; with retries, a call can take about (`maxRetries` + 1) times as long, plus the wait before each retry (for rate limits, the number of seconds the API specifies). During that time it keeps one of the concurrency slots described below. A reply cut off by the context window limit also fails
+- `llm` calls have limits. At most `LLM_MAX_CONCURRENCY` calls (default 4) run at once across the process; the rest wait their turn (the wait has no limit and isn't included in `timeoutSeconds`). One run can make at most `LLM_MAX_CALLS_PER_RUN` calls (default 20), including inside `loop`; the step that goes over fails. Calls are counted per step and SDK retries aren't counted, so billed requests can be up to (`maxRetries` + 1) times this. Both can be changed with environment variables
 
-文字列の中の `{{ path }}` は、`trigger.*` `steps.<ステップ id>.*` `env.*` の値で置き換わる。
+`{{ path }}` in a string is replaced with the value from `trigger.*`, `steps.<step id>.*` or `env.*`.
 
-- Slack の入力を URL や JSON に埋め込むときは、フィルタでエスケープする。`{{ trigger.text | url }}` は URL 用、`{{ trigger.text | json }}` は JSON の値（引用符付き）になる。そのまま埋め込むと、入力でクエリや JSON を書き換えられる
-- API トークンなどは YAML に書かず、`WF_` で始まる環境変数に置いて `{{ env.WF_API_TOKEN }}` で引く。`WF_` 以外（Slack のトークンなど）は引けない。4 文字以上の値は、実行結果の画面とログで `***` になる
-- 編集・削除やスレッドからのチャンネル同時投稿など、subtype 付きのメッセージでは起動しない（Webhook などからの bot の投稿 `bot_message` は除く）
-- bot の投稿（監視ツールのアラートなど）では、既定では起動しない。`message` / `mention` トリガーに `bots: true` を書くと起動し、`trigger.bot` に投稿元の bot id が入る。tasuki 自身の投稿では、無限ループを防ぐため `bots` に関わらず起動しない。ただし `bots: true` のワークフローが Webhook や別の bot を経由して同じチャンネルに投稿すると、自分の投稿としては捨てられずにループしうる。そのため bot の投稿での起動は、ワークフローとチャンネルの組ごとに 1 分 5 回までにしている（超えた分は起動せずログに残す）
-- bot の投稿では、`message` の pattern を本文に添付（attachments）の pretext / title / text（無ければ fallback）をつなげた文に当てる。アラートは本文が空で添付にだけ中身があることが多いため。`trigger.text` もこの文になる。人の投稿と `mention` は今までどおり本文だけ
+- When embedding Slack input in a URL or JSON, escape it with a filter. `{{ trigger.text | url }}` is for URLs and `{{ trigger.text | json }}` gives a JSON value (with quotes). Embedded as is, the input could rewrite the query or the JSON
+- Don't write API tokens and the like in YAML. Put them in environment variables starting with `WF_` and read them with `{{ env.WF_API_TOKEN }}`. Variables without the `WF_` prefix (such as the Slack tokens) can't be read. Values of 4 or more characters are shown as `***` in the run results and logs
+- Messages with a subtype, such as edits, deletions and thread replies also sent to the channel, don't trigger workflows (except `bot_message`, posts by bots such as webhooks)
+- Posts by bots (such as alerts from monitoring tools) don't trigger workflows by default. Add `bots: true` to a `message` / `mention` trigger to allow them; `trigger.bot` then holds the posting bot's id. tasuki's own posts never trigger workflows, regardless of `bots`, to prevent infinite loops. However, a `bots: true` workflow that posts to the same channel through a webhook or another bot isn't recognized as its own post and could loop. So runs started by bot posts are limited to 5 per minute for each pair of workflow and channel (the rest don't start and are logged)
+- For posts by bots, the `message` pattern is matched against the text joined with the pretext / title / text of its attachments (or the fallback if those are missing), because alerts often have empty text with everything in attachments. `trigger.text` is this joined text too. Posts by people and `mention` still use only the text
 
-## 画面
+## UI
 
-- 一覧: ワークフロー、定期実行の次回時刻、直近の実行
-- 詳細: トリガーからステップまでの流れ、YAML の編集と保存（`UI_READ_ONLY=true` のときは閲覧だけ）
-- テスト実行: 保存前の定義（`UI_READ_ONLY=true` のときは保存されている定義）と、任意のトリガー入力（JSON）で動かす。`slack.post` は投稿せずに投稿内容だけを表示する。`wait` は待たない。`http` は GET だけ実際に送り、POST などは送らずに `{ status: null, ok: true, body: null, dryRun: true }` を返す（書き込みや通知を試しに動かさないため。テスト実行でも送りたいステップには `sendInTest: true` を書く。送らなかった http の出力は中身が空なので、それを `if` / `filter` / `loop` やほかの URL で読む後ろのステップは、本番と違う結果になりうる。GET でも書き込みや通知になる API はあるので、そういう URL はテスト実行で試さない）。`llm` は実際にリクエストする（課金される）
-- 実行結果: ステップごとの状態・時間・入出力。`loop` は要素ごとの結果も見られる
+- List: workflows, the next time of scheduled runs, and recent runs
+- Detail: the flow from the trigger to the steps, and editing and saving the YAML (view only when `UI_READ_ONLY=true`)
+- Test run: runs the unsaved definition (the saved one when `UI_READ_ONLY=true`) with any trigger input (JSON). `slack.post` shows the message instead of posting it. `wait` doesn't wait. `http` actually sends only GET requests; POST and the like aren't sent and return `{ status: null, ok: true, body: null, dryRun: true }` (so that writes and notifications aren't triggered by trying things out. To send a step even in test runs, set `sendInTest: true`. Because an unsent request has an empty output, later steps that read it in `if` / `filter` / `loop` or in other URLs may behave differently than in a live run. Some APIs write or notify even on GET, so don't try such URLs in test runs). `llm` makes real requests (and is billed)
+- Run results: each step's status, time, input and output. For `loop`, the results for each item are shown too
 
-実行履歴はメモリに直近 50 件だけ持つので、再起動すると消える。
+Run history keeps only the last 50 runs in memory, so it is lost on restart.
 
-YAML をエディタで直接書き換えても、Slack からの起動と画面にはすぐ反映される。定期実行の登録だけは画面から保存したときに更新されるので、直接書き換えたら再起動する。
+Edits made to the YAML directly in an editor take effect immediately for Slack and the UI. Only the scheduled run registrations are updated when saving from the UI, so restart after editing files directly.
 
-画面には認証が無い。既定では `127.0.0.1` でだけ待ち受ける。他の端末から開けるようにはしないこと。
+The UI has no authentication. By default it listens only on `127.0.0.1`. Don't make it reachable from other machines.
 
-定義をリポジトリで管理し、変更は PR だけで行いたいときは、`UI_READ_ONLY=true` で画面を読み取り専用にする。
+To manage definitions in a repository and change them only through pull requests, make the UI read-only with `UI_READ_ONLY=true`.
 
-- 作成・保存の操作を出さず、`/new` と保存のリクエストは 403 で断る。定義の欄は読むだけになる
-- テスト実行はできるが、送られた定義ではなく保存されている定義で動かす（画面から任意の定義を実行させないため）。変えられるのはトリガー入力だけ
-- 読み取り専用でも認証は無く、外に出す前提ではない。テスト実行では保存されている定義の `http`（GET と `sendInTest: true` のもの）と `llm` が実際に動き、トリガー入力がそこに展開される。読み取り専用にしても、他の端末から開けるようにはしないこと
-- 画面から保存しないので、定期実行の登録はリポジトリの変更を取り込んだあと再起動するまで変わらない
+- Create and save actions are hidden, and requests to `/new` and saves are refused with 403. The definition field is read-only
+- Test runs are still available, but they use the saved definition, not the submitted one (so the UI can't be used to run arbitrary definitions). Only the trigger input can be changed
+- Even read-only, there is no authentication, and it isn't meant to be exposed. Test runs actually execute the saved definition's `http` steps (GET and `sendInTest: true`) and `llm` steps, with the trigger input expanded into them. Even when read-only, don't make it reachable from other machines
+- Since nothing is saved from the UI, scheduled run registrations don't change until you restart after pulling the repository changes
 
-## 開発
+## Development
 
 ```sh
-pnpm check       # Biome（format と lint）
+pnpm check       # Biome (format and lint)
 pnpm typecheck
 pnpm test
 ```
