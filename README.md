@@ -80,31 +80,31 @@ steps:
 
 ### Triggers
 
-| type       | Fields                                            | Runs when                                                                       | Values available in templates                                                                            |
-| ---------- | ------------------------------------------------- | ------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------- |
-| `command`  | `command`                                         | A slash command is used                                                         | `trigger.user` `trigger.channel` `trigger.command` `trigger.text`                                        |
-| `message`  | `pattern` (regular expression) `bots` (default false) | A message's text matches the pattern                                        | `trigger.user` `trigger.channel` `trigger.text` `trigger.ts` (`trigger.bot` for posts by bots)           |
-| `mention`  | `pattern` (optional) `bots` (default false)       | The app is mentioned (the text has the leading mention removed)                 | Same as above                                                                                            |
-| `schedule` | `cron` `channel` `timezone` (optional)            | At the cron time                                                                | `trigger.channel` `trigger.firedAt`                                                                      |
+| type       | Fields                                                | Runs when                                                       | Values available in templates                                                                  |
+| ---------- | ----------------------------------------------------- | --------------------------------------------------------------- | ---------------------------------------------------------------------------------------------- |
+| `command`  | `command`                                             | A slash command is used                                         | `trigger.user` `trigger.channel` `trigger.command` `trigger.text`                              |
+| `message`  | `pattern` (regular expression) `bots` (default false) | A message's text matches the pattern                            | `trigger.user` `trigger.channel` `trigger.text` `trigger.ts` (`trigger.bot` for posts by bots) |
+| `mention`  | `pattern` (optional) `bots` (default false)           | The app is mentioned (the text has the leading mention removed) | Same as above                                                                                  |
+| `schedule` | `cron` `channel` `timezone` (optional)                | At the cron time                                                | `trigger.channel` `trigger.firedAt`                                                            |
 
 ### Steps
 
 Steps run from top to bottom. If one fails, the rest don't run.
 
-| type         | In n8n terms                                 | Fields                                                                                                                                            | Output                                                                                           |
-| ------------ | -------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------ |
-| `template`   |                                              | `text`                                                                                                                                            | `{ text }`                                                                                       |
-| `http`       | HTTP Request                                 | `url` `method` (default GET) `headers` `body` `sendInTest` (default false)                                                                        | `{ status, ok, body }`. A JSON body becomes an object. 4xx/5xx fail the step                     |
-| `slack.post` | Slack                                        | `text` `channel` (default: the trigger's channel) `thread` (true replies in the trigger's thread)                                                 | `{ channel, ts }`                                                                                |
-| `set`        | Edit Fields (Set)                            | `values` (strings inside are rendered as templates)                                                                                              | The rendered `values`                                                                            |
-| `filter`     | Filter                                       | `condition`                                                                                                                                       | `{ passed }`. If false, the remaining steps are skipped and the run ends (not a failure)          |
-| `loop`       | Loop Over Items                              | `items` (a template that yields an array) `steps` (steps to run for each item)                                                                    | An array of `{ <inner step id>: output }`, one per item                                          |
-| `wait`       | Wait                                         | `seconds` (up to 3600)                                                                                                                            | `{ waitedSeconds }`                                                                              |
-| `llm`        | AI (Anthropic)                               | `prompt` `system` `model` (default claude-opus-5-5) `maxTokens` (default 4096) `effort` `timeoutSeconds` (default 60) `maxRetries` (default 1)    | `{ text, model, stopReason, usage }`                                                             |
-| `fail`       | Stop and Error                               | `message`                                                                                                                                         | None. Fails the run with the rendered `message` and skips the rest                               |
-| `list`       | Sort / Limit / Remove Duplicates / Split Out | `items` (a template that yields an array) `unique` `sort` `limit` `pluck` (at least one)                                                         | The transformed array                                                                            |
-| `workflow`   | Execute Workflow                             | `workflow` (the id of the workflow to call) `input` (the value that becomes the called workflow's `trigger`)                                      | The called workflow's `{ <step id>: output }`. Fails if the called workflow fails                |
-| `datetime`   | Date & Time                                  | `value` (ISO 8601 or UNIX seconds; now if omitted) `add` (`days` `hours` `minutes` `seconds`) `timezone` (default UTC)                            | `{ iso, unix, timezone, date, time, datetime, year, month, day, hour, minute, second, weekday }` |
+| type         | In n8n terms                                 | Fields                                                                                                                                         | Output                                                                                           |
+| ------------ | -------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------ |
+| `template`   |                                              | `text`                                                                                                                                         | `{ text }`                                                                                       |
+| `http`       | HTTP Request                                 | `url` `method` (default GET) `headers` `body` `sendInTest` (default false)                                                                     | `{ status, ok, body }`. A JSON body becomes an object. 4xx/5xx fail the step                     |
+| `slack.post` | Slack                                        | `text` `channel` (default: the trigger's channel) `thread` (true replies in the trigger's thread)                                              | `{ channel, ts }`                                                                                |
+| `set`        | Edit Fields (Set)                            | `values` (strings inside are rendered as templates)                                                                                            | The rendered `values`                                                                            |
+| `filter`     | Filter                                       | `condition`                                                                                                                                    | `{ passed }`. If false, the remaining steps are skipped and the run ends (not a failure)         |
+| `loop`       | Loop Over Items                              | `items` (a template that yields an array) `steps` (steps to run for each item)                                                                 | An array of `{ <inner step id>: output }`, one per item                                          |
+| `wait`       | Wait                                         | `seconds` (up to 3600)                                                                                                                         | `{ waitedSeconds }`                                                                              |
+| `llm`        | AI (Anthropic)                               | `prompt` `system` `model` (default claude-opus-5-5) `maxTokens` (default 4096) `effort` `timeoutSeconds` (default 60) `maxRetries` (default 1) | `{ text, model, stopReason, usage }`                                                             |
+| `fail`       | Stop and Error                               | `message`                                                                                                                                      | None. Fails the run with the rendered `message` and skips the rest                               |
+| `list`       | Sort / Limit / Remove Duplicates / Split Out | `items` (a template that yields an array) `unique` `sort` `limit` `pluck` (at least one)                                                       | The transformed array                                                                            |
+| `workflow`   | Execute Workflow                             | `workflow` (the id of the workflow to call) `input` (the value that becomes the called workflow's `trigger`)                                   | The called workflow's `{ <step id>: output }`. Fails if the called workflow fails                |
+| `datetime`   | Date & Time                                  | `value` (ISO 8601 or UNIX seconds; now if omitted) `add` (`days` `hours` `minutes` `seconds`) `timezone` (default UTC)                         | `{ iso, unix, timezone, date, time, datetime, year, month, day, hour, minute, second, weekday }` |
 
 Under `onError` you can list steps that run only when one of the `steps` fails (like n8n's Error Workflow). Besides the outputs of `steps`, they can read `{{ error.stepId }}` (the step that failed) and `{{ error.message }}` (the reason).
 
@@ -135,13 +135,13 @@ Any step can have an `if` condition. If it is false, only that step is skipped a
 
 A condition (`if`, or `condition` in `filter`) renders `value` as a template and compares the resulting string with one comparison.
 
-| Comparison            | True when                                                                        |
-| --------------------- | -------------------------------------------------------------------------------- |
-| `equals` `notEquals`  | The strings are equal / different (the other side can use templates too)        |
-| `contains`            | The string contains the text                                                     |
-| `matches`             | The string matches the regular expression                                        |
+| Comparison            | True when                                                                            |
+| --------------------- | ------------------------------------------------------------------------------------ |
+| `equals` `notEquals`  | The strings are equal / different (the other side can use templates too)             |
+| `contains`            | The string contains the text                                                         |
+| `matches`             | The string matches the regular expression                                            |
 | `gt` `gte` `lt` `lte` | Greater / greater or equal / less / less or equal as numbers (fails if not a number) |
-| `exists`              | `true`: not empty; `false`: empty (a missing value or null is also empty)        |
+| `exists`              | `true`: not empty; `false`: empty (a missing value or null is also empty)            |
 
 To combine conditions, list them under `all:` (every one) or `any:` (at least one).
 
