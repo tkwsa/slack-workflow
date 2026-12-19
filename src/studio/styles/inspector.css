@@ -1,0 +1,55 @@
+/* 選んだステップの設定フォーム */
+.inspector {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 10px 12px;
+  overflow: auto;
+}
+
+.inspector-empty {
+  padding: 12px;
+}
+
+.inspector-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-top: 6px;
+}
+
+.inspector-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 12px;
+}
+
+.inspector-field > span {
+  color: var(--wanoiro-muted);
+  font-family: ui-monospace, monospace;
+}
+
+.field-input {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.field-input input,
+.field-input textarea,
+.inspector select {
+  width: 100%;
+  box-sizing: border-box;
+  font-family: ui-monospace, monospace;
+  font-size: 12px;
+}
+
+.field-input [aria-invalid="true"] {
+  border-color: var(--wanoiro-error);
+}
+
+.variable-menu {
+  align-self: flex-start;
+  width: auto;
+}

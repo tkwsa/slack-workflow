@@ -26,6 +26,9 @@ const texts = (messages: Messages): string[] =>
     if (typeof value === "string") {
       return [value];
     }
+    if (typeof value === "object") {
+      return Object.values(value as Record<string, string>);
+    }
     if (key === "skipCause") {
       return [
         messages.skipCause({ kind: "previous-failed" }),

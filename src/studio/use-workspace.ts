@@ -19,6 +19,7 @@ export type WorkspaceProps = {
   /** 開いた時点でサーバーが返した定義のエラー（ファイル名と id の食い違いなど） */
   initialErrors: string[];
   initialRun: RunResult | null;
+  readOnly: boolean;
   /** 保存できたとき（新規なら作った id へ移る） */
   onSaved: (id: string) => void;
 };
@@ -44,7 +45,7 @@ export function useWorkspace(props: WorkspaceProps) {
     return draft.lastValid === null ? "" : formatJson(sampleInput(draft.lastValid.trigger));
   });
 
-  const derived = useDerived(t, draft, serverErrors, run);
+  const derived = useDerived(t, draft, serverErrors, run, !props.readOnly);
 
   function edit(next: string): void {
     dispatch({ type: "edit", source: next });
