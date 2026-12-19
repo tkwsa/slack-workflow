@@ -1,8 +1,13 @@
 import { Handle, type Node, type NodeProps, Position } from "@xyflow/react";
-import type { GraphNode } from "./graph-model.ts";
+import type { GraphNode, InsertAt } from "./graph-model.ts";
 import type { NodeStatus } from "./run-status.ts";
 
-export type FlowNodeData = { node: GraphNode; status?: NodeStatus };
+export type FlowNodeData = {
+  node: GraphNode;
+  status?: NodeStatus;
+  /** add の枠を押したとき */
+  onInsert?: (at: InsertAt) => void;
+};
 export type FlowNode = Node<FlowNodeData>;
 
 function className(base: string, data: FlowNodeData): string {
@@ -58,4 +63,28 @@ export function GroupNode({ data }: NodeProps<FlowNode>) {
   );
 }
 
-export const NODE_TYPES = { trigger: StepNode, step: StepNode, group: GroupNode, lane: GroupNode };
+/** 列の最後にステップを足す枠 */
+export function AddNode({ data }: NodeProps<FlowNode>) {
+  const { node, onInsert } = data;
+  return (
+    <button
+      type="button"
+      className="flow-add nodrag"
+      onClick={function insert() {
+        if (node.insert !== undefined) {
+          onInsert?.(node.insert);
+        }
+      }}
+    >
+      + {node.title}
+    </button>
+  );
+}
+
+export const NODE_TYPES = {
+  trigger: StepNode,
+  step: StepNode,
+  group: GroupNode,
+  lane: GroupNode,
+  add: AddNode,
+};

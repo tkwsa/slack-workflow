@@ -15,6 +15,7 @@ export function useDerived(
   draft: Draft,
   serverErrors: string[],
   run: RunResult | null,
+  editable: boolean,
 ) {
   const lines = useMemo(
     function findLines() {
@@ -31,9 +32,11 @@ export function useDerived(
   );
   const graph = useMemo(
     function layout() {
-      return draft.lastValid === null ? null : buildGraph(t, draft.lastValid);
+      // 書きかけで読めないあいだは、最後に正しかったグラフを編集できない形で出す
+      const canEdit = editable && draft.parsed.ok;
+      return draft.lastValid === null ? null : buildGraph(t, draft.lastValid, canEdit);
     },
-    [t, draft.lastValid],
+    [t, draft.lastValid, draft.parsed.ok, editable],
   );
   const statuses = useMemo(
     function overlay() {

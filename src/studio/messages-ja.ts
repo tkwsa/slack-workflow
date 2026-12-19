@@ -1,4 +1,5 @@
 import type { Messages } from "./messages.ts";
+import { EDIT_MESSAGES } from "./messages-edit.ts";
 
 /** 新規作成画面に最初から入れておく定義 */
 const NEW_WORKFLOW_SOURCE = `id: my-workflow
@@ -15,6 +16,7 @@ steps:
 `;
 
 export const ja: Messages = {
+  ...EDIT_MESSAGES.ja,
   lang: "ja",
   dateLocale: "ja-JP",
   slackStatus(connected) {
