@@ -3,7 +3,7 @@
  * コメント・書式・引用符を残す。path はグラフのノードと同じ形（`steps.0`、`steps.2.steps.1`）。
  * 文書が読めないとき・path が指す先が無いときは null を返す（画面は操作を止める）
  */
-import { isMap } from "yaml";
+import { isMap, isSeq } from "yaml";
 import { open, print, seqAt, splitPath } from "./yaml-document.ts";
 
 /** 書き換えた文書と、操作したステップの書き換え後の path（画面はそれを選ぶ） */
@@ -58,8 +58,15 @@ export function moveStep(source: string, path: string, toIndex: number): Edited 
   return { source: print(document), path: `${seq}.${toIndex}` };
 }
 
-/** ステップを複製してすぐ後ろに置く。id は newId に変える */
-export function duplicateStep(source: string, path: string, newId: string): Edited | null {
+/**
+ * ステップを複製してすぐ後ろに置く。id は rename で付け直す（loop なら中のステップの id も。
+ * id は loop の中も含めて全体で重ねられないため）
+ */
+export function duplicateStep(
+  source: string,
+  path: string,
+  rename: (id: unknown) => string,
+): Edited | null {
   const document = open(source);
   const { seq, index } = splitPath(path);
   const items = document === null ? null : seqAt(document, seq, false);
@@ -68,7 +75,13 @@ export function duplicateStep(source: string, path: string, newId: string): Edit
     return null;
   }
   const copy = node.clone();
-  copy.set("id", newId);
+  copy.set("id", rename(copy.get("id")));
+  const inner = copy.get("steps", true);
+  for (const step of isSeq(inner) ? inner.items : []) {
+    if (isMap(step)) {
+      step.set("id", rename(step.get("id")));
+    }
+  }
   items.items.splice(index + 1, 0, copy);
   return { source: print(document), path: `${seq}.${index + 1}` };
 }

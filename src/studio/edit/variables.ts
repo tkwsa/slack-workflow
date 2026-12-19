@@ -1,20 +1,16 @@
 import type { RunResult, StepResult } from "../../workflow/engine.ts";
 import type { Step, Workflow } from "../../workflow/schema.ts";
 import { sampleInput } from "../../workflow/trigger-input.ts";
+import { allSteps } from "./step-paths.ts";
 import { splitPath } from "./yaml-document.ts";
 
 /** 定義の中のステップ id をすべて（loop の中と onError も）集める */
 export function stepIds(workflow: Workflow): Set<string> {
-  const ids = new Set<string>();
-  for (const step of [...workflow.steps, ...(workflow.onError ?? [])]) {
-    ids.add(step.id);
-    if (step.type === "loop") {
-      for (const inner of step.steps) {
-        ids.add(inner.id);
-      }
-    }
-  }
-  return ids;
+  return new Set(
+    allSteps(workflow).map(function (entry) {
+      return entry.step.id;
+    }),
+  );
 }
 
 function outputKeys(results: StepResult[] | undefined, id: string): string[] {

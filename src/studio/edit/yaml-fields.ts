@@ -13,8 +13,12 @@ export function setStepField(
     return null;
   }
   const keys = [...toKeys(path), key];
+  const current = document.getIn(keys, true);
   if (value === undefined) {
     document.deleteIn(keys);
+  } else if (isScalar(current) && (value === null || typeof value !== "object")) {
+    // 値だけを変え、行末のコメントや引用符の種類は残す
+    current.value = value;
   } else {
     document.setIn(keys, document.createNode(value));
   }

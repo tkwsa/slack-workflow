@@ -2,7 +2,8 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { dropIndex } from "../src/studio/drag-order.ts";
 import { fromText, toText } from "../src/studio/edit/field-value.ts";
-import { newStep, STEP_TYPES, uniqueId } from "../src/studio/edit/step-catalog.ts";
+import { newStep, uniqueId } from "../src/studio/edit/new-step.ts";
+import { STEP_FIELDS, STEP_TYPES } from "../src/studio/edit/step-catalog.ts";
 import { stepIds, variablesAt } from "../src/studio/edit/variables.ts";
 import { rawStep, setStepField, setStepType } from "../src/studio/edit/yaml-fields.ts";
 import { duplicateStep, insertStep, moveStep, removeStep } from "../src/studio/edit/yaml-ops.ts";
@@ -63,7 +64,9 @@ describe("YAML の書き換え", function () {
     const removed = removeStep(added.source, "steps.0");
     assert.ok(removed !== null);
     assert.deepEqual(ids(removed), ["wait", "each", "post"]);
-    const copied = duplicateStep(source, "steps.2", "post-2");
+    const copied = duplicateStep(source, "steps.2", function () {
+      return "post-2";
+    });
     assert.equal(copied?.path, "steps.3");
     assert.deepEqual(ids(copied?.source ?? ""), ["fetch", "each", "post", "post-2"]);
   });
@@ -130,6 +133,24 @@ describe("YAML の書き換え", function () {
     });
   });
 
+  it("loop を複製すると中のステップの id も付け直し、定義として正しいまま", function () {
+    const taken = stepIds(parsed(source));
+    const copied = duplicateStep(source, "steps.1", function (id) {
+      const fresh = uniqueId(String(id), taken);
+      taken.add(fresh);
+      return fresh;
+    });
+    assert.ok(copied !== null);
+    const result = parseWorkflow(copied.source);
+    assert.ok(result.ok, JSON.stringify(result));
+    assert.ok(stepIds(result.workflow).has("say-2"));
+  });
+
+  it("値を変えても行末のコメントと引用符の種類は残す", function () {
+    const next = setStepField(source, "steps.0", "url", "https://example.org");
+    assert.match(next ?? "", /url: "https:\/\/example.org" # 引用符もそのまま/);
+  });
+
   it("項目を undefined にすると消す", function () {
     const next = setStepField(source, "steps.0", "url", undefined);
     assert.ok(next !== null);
@@ -176,11 +197,25 @@ describe("引ける値", function () {
 });
 
 describe("フォームの値", function () {
-  it("空は項目を消し、数値と JSON を読む", function () {
-    assert.deepEqual(fromText("text", " "), { ok: true, value: undefined });
-    assert.deepEqual(fromText("number", "3"), { ok: true, value: 3 });
-    assert.deepEqual(fromText("json", '{"a":1}'), { ok: true, value: { a: 1 } });
-    assert.deepEqual(fromText("json", "{"), { ok: false });
+  it("空は項目を消すが、省けない文字列は空のまま書き、数値と JSON を読む", function () {
+    assert.deepEqual(fromText({ key: "body", kind: "multiline" }, ""), {
+      ok: true,
+      value: undefined,
+    });
+    assert.deepEqual(fromText({ key: "body", kind: "multiline" }, " "), { ok: true, value: " " });
+    const text = STEP_FIELDS.template[0];
+    assert.ok(text !== undefined);
+    assert.deepEqual(fromText(text, ""), { ok: true, value: "" });
+    assert.deepEqual(fromText({ key: "limit", kind: "number" }, " "), {
+      ok: true,
+      value: undefined,
+    });
+    assert.deepEqual(fromText({ key: "limit", kind: "number" }, "3"), { ok: true, value: 3 });
+    assert.deepEqual(fromText({ key: "add", kind: "json" }, '{"a":1}'), {
+      ok: true,
+      value: { a: 1 },
+    });
+    assert.deepEqual(fromText({ key: "add", kind: "json" }, "{"), { ok: false });
     assert.equal(toText("json", { a: 1 }), '{\n  "a": 1\n}');
     assert.equal(toText("number", 2), "2");
   });

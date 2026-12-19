@@ -8,7 +8,7 @@ import { InspectorActions } from "./inspector-actions.tsx";
 import type { Messages } from "./messages.ts";
 import type { GuiEdit } from "./use-gui-edit.ts";
 
-const ID: FieldSpec = { key: "id", kind: "text" };
+const ID: FieldSpec = { key: "id", kind: "text", required: true };
 const CONDITION: FieldSpec = { key: "if", kind: "json" };
 
 type Props = {
@@ -28,7 +28,12 @@ export function Inspector({ t, source, gui, variables }: Props) {
     },
     [source, path],
   );
-  if (path === null || raw === null || typeof raw.type !== "string" || !(raw.type in STEP_FIELDS)) {
+  if (
+    path === null ||
+    raw === null ||
+    typeof raw.type !== "string" ||
+    !Object.hasOwn(STEP_FIELDS, raw.type)
+  ) {
     return <p className="muted inspector-empty">{t.pickStep}</p>;
   }
   const type = raw.type as StepType;
@@ -44,7 +49,7 @@ export function Inspector({ t, source, gui, variables }: Props) {
           t={t}
           spec={spec}
           value={value}
-          variables={spec === ID ? [] : variables}
+          variables={variables}
           disabled={disabled}
           onCommit={function commit(next) {
             if (path !== null) {

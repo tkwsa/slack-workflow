@@ -14,7 +14,7 @@ type Props = {
 };
 
 /**
- * ステップの項目 1 つ。打っているあいだは手元に持ち、離れたとき（Enter でも）に YAML へ書く
+ * ステップの項目 1 つ。打っているあいだは手元に持ち、離れたとき（1 行の項目は Enter でも）に YAML へ書く
  * （1 文字ごとに YAML を書き換えないように）。真偽と選択は選んだときにすぐ書く
  */
 export function FieldInput({ t, spec, value, variables, disabled, onCommit }: Props) {
@@ -23,7 +23,7 @@ export function FieldInput({ t, spec, value, variables, disabled, onCommit }: Pr
   const input = useRef<HTMLTextAreaElement & HTMLInputElement>(null);
 
   function commit(next: string): void {
-    const parsed = fromText(spec.kind, next);
+    const parsed = fromText(spec, next);
     setInvalid(!parsed.ok);
     if (parsed.ok && next !== toText(spec.kind, value)) {
       onCommit(parsed.value);
@@ -78,16 +78,21 @@ export function FieldInput({ t, spec, value, variables, disabled, onCommit }: Pr
       commit(text);
     },
   };
+  function commitOnEnter(event: { key: string }) {
+    if (event.key === "Enter") {
+      commit(text);
+    }
+  }
   return (
     <div className="field-input">
       {multiline ? (
         <textarea rows={spec.kind === "json" ? 4 : 3} {...shared} />
       ) : (
-        <input {...shared} />
+        <input {...shared} onKeyDown={commitOnEnter} />
       )}
       {invalid ? <span className="failed">{t.invalidJson}</span> : null}
       {spec.kind === "json" ? <span className="muted">{t.jsonHint}</span> : null}
-      {variables.length > 0 && (spec.kind === "text" || spec.kind === "multiline") ? (
+      {variables.length > 0 && spec.template === true ? (
         <VariableMenu
           t={t}
           variables={variables}

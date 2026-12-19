@@ -14,7 +14,6 @@ export type EditMessages = {
   insertVariable: string;
   invalidJson: string;
   jsonHint: string;
-  editInYaml: string;
 };
 
 export const EDIT_MESSAGES: Record<"ja" | "en", EditMessages> = {
@@ -34,7 +33,6 @@ export const EDIT_MESSAGES: Record<"ja" | "en", EditMessages> = {
     insertVariable: "{{ }} を入れる",
     invalidJson: "JSON として読めない",
     jsonHint: "JSON で書く。空にすると項目を消す",
-    editInYaml: "この項目は YAML で書き換える",
   },
   en: {
     viewModes: { visual: "Graph", split: "Split", yaml: "YAML" },
@@ -52,6 +50,5 @@ export const EDIT_MESSAGES: Record<"ja" | "en", EditMessages> = {
     insertVariable: "Insert {{ }}",
     invalidJson: "Not valid JSON",
     jsonHint: "Write JSON. Leave empty to remove the field",
-    editInYaml: "Change this field in the YAML",
   },
 };
