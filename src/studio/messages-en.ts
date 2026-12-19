@@ -1,4 +1,3 @@
-import { html } from "hono/html";
 import type { Messages } from "./messages.ts";
 
 /** 新規作成画面に最初から入れておく定義 */
@@ -67,9 +66,7 @@ export const en: Messages = {
     }
   },
   triggerInput: "Trigger input",
-  stepHeaders: ["Step", "Status", "Time", "Input / output"],
   noRuns: "No runs yet",
-  runHeaders: ["Time", "Workflow", "Kind", "Status"],
   nextRun(time) {
     return `next ${time}`;
   },
@@ -77,13 +74,8 @@ export const en: Messages = {
   newWorkflow: "New workflow",
   readOnlyNote:
     "This UI is read-only. Change definitions in the repository (by pull request). Test runs can change only the trigger input.",
-  readOnly: "Definitions can't be created or saved in the read-only UI",
   testRunNoteReadOnly:
     "Test runs use the saved definition. slack.post shows the message instead of posting it, and wait doesn't wait. http sends only GET requests unless a step sets sendInTest: true; steps that read an unsent request get an empty result, so they may behave differently than in a live run. llm makes real requests.",
-  workflowHeaders: ["id", "Name", "Trigger", "Steps"],
-  definitionError(errors) {
-    return `Invalid definition: ${errors.join(" / ")}`;
-  },
   recentRuns: "Recent runs",
   definition: "Definition (YAML)",
   testInput: "Trigger input for test runs (JSON)",
@@ -92,18 +84,19 @@ export const en: Messages = {
   create: "Create",
   save: "Save",
   testRun: "Test run",
-  testResult: "Test result",
-  runTitle(workflowName) {
-    return `Run of ${workflowName}`;
-  },
-  runHeading(workflowLink) {
-    return html`Run of ${workflowLink}`;
-  },
   notFound: "Not found",
-  notFoundBody(backLink) {
-    return html`Not found. ${backLink("Back to the list")}`;
-  },
   saved: "Saved",
   payloadNotObject: "The trigger input must be a JSON object",
+  invalidDefinition: "Invalid definition",
+  graph: "Graph",
+  testResult: "Test result",
+  running: "Running…",
+  unsaved: "Unsaved changes",
+  valid: "Valid definition",
+  staleGraph: "The definition has errors, so this is the graph from when it was last valid",
+  pickWorkflow: "Pick a workflow on the left, or create a new one",
+  requestFailed(status) {
+    return `The request to the server failed (${status})`;
+  },
   newWorkflowSource: NEW_WORKFLOW_SOURCE,
 };

@@ -1,0 +1,31 @@
+.graph-view {
+  flex: 1;
+  min-height: 0;
+}
+
+.graph-view .react-flow {
+  --xy-background-color: var(--wanoiro-background);
+  --xy-edge-stroke: var(--wanoiro-border);
+  --xy-node-border-radius: 8px;
+}
+
+.graph-view .react-flow__edge.succeeded path {
+  stroke: var(--wanoiro-success);
+}
+
+.graph-view .react-flow__edge.failed path {
+  stroke: var(--wanoiro-error);
+}
+
+/* Studio のボタンの見た目（base.css）に負けないよう、図の操作ボタンはここで塗る */
+.graph-view .react-flow__controls-button {
+  padding: 4px;
+  border-radius: 0;
+  border-color: var(--wanoiro-border);
+  background: var(--wanoiro-surface);
+  color: var(--wanoiro-foreground);
+}
+
+.graph-view .react-flow__controls-button svg {
+  fill: currentColor;
+}

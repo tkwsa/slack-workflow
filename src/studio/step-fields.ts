@@ -1,6 +1,6 @@
 import type { Comparison, Condition, Step } from "../workflow/schema.ts";
+import { type Field, formatJson, opt } from "./format.ts";
 import type { Messages } from "./messages.ts";
-import { type Field, formatJson, opt } from "./view-common.ts";
 
 function describeComparison({ value, operator, operand }: Comparison): string {
   return `${value} ${operator} ${String(operand)}`;

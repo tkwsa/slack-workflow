@@ -6,8 +6,10 @@
   "license": "MIT",
   "type": "module",
   "scripts": {
-    "dev": "node --env-file-if-exists=.env --watch src/main.ts",
-    "start": "node --env-file-if-exists=.env src/main.ts",
+    "dev": "pnpm build:studio && node --env-file-if-exists=.env --watch src/main.ts",
+    "dev:studio": "node scripts/build-studio.ts --watch",
+    "start": "pnpm build:studio && node --env-file-if-exists=.env src/main.ts",
+    "build:studio": "node scripts/build-studio.ts",
     "typecheck": "tsc -p tsconfig.json",
     "lint": "biome lint .",
     "format": "biome format --write .",
@@ -27,10 +29,21 @@
   "packageManager": "pnpm@12.25.1",
   "dependencies": {
     "@anthropic-ai/sdk": "^1.20.0",
+    "@codemirror/commands": "^6.11.2",
+    "@codemirror/lang-yaml": "^6.1.4",
+    "@codemirror/language": "^6.13.1",
+    "@codemirror/lint": "^6.9.8",
+    "@codemirror/state": "^6.7.6",
+    "@codemirror/view": "^6.44.3",
     "@hono/node-server": "^2.1.11",
+    "@lezer/highlight": "^1.2.5",
     "@slack/bolt": "^5.2.0",
+    "@xyflow/react": "^13.1.0",
     "croner": "^11.1.0",
     "hono": "^5.0.2",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "react-resizable-panels": "^4.27.5",
     "wanoiro": "^0.3.0",
     "yaml": "^2.9.1",
     "zod": "^4.6.7"
@@ -38,6 +51,8 @@
   "devDependencies": {
     "@biomejs/biome": "^2.6.11",
     "@types/node": "^26.6.12",
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
     "esbuild": "^0.28.2",
     "typescript": "^7.0.2"
   }

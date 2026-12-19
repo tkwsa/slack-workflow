@@ -4,16 +4,37 @@ import { join } from "node:path";
 import { after, before, describe, it } from "node:test";
 import type { Hono } from "hono";
 import { createDemoApp } from "../src/demo/app.ts";
+import { MESSAGES, type Messages } from "../src/studio/messages.ts";
+import type { RunResult } from "../src/workflow/engine.ts";
 import { WorkflowStore } from "../src/workflow/store.ts";
 import { memoryFiles, readAllFiles } from "../src/workflow/store-files.ts";
 import { directoryFiles } from "../src/workflow/store-fs.ts";
 
 const WORKFLOWS = "src/demo/workflows";
 
-const form = (fields: Record<string, string>) => ({
-  method: "POST",
-  body: new URLSearchParams(fields),
+const json = (method: string, body: object) => ({
+  method,
+  headers: { "content-type": "application/json" },
+  body: JSON.stringify(body),
 });
+
+const japanese = /[\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Han}]/u;
+
+/** 文言の値をすべて集める（関数は代表的な引数で呼ぶ） */
+const texts = (messages: Messages): string[] =>
+  Object.entries(messages).flatMap(([key, value]) => {
+    if (typeof value === "string") {
+      return [value];
+    }
+    if (key === "skipCause") {
+      return [
+        messages.skipCause({ kind: "previous-failed" }),
+        messages.skipCause({ kind: "stopped", by: "x" }),
+        messages.skipCause({ kind: "condition-false" }),
+      ];
+    }
+    return [(value as (...args: unknown[]) => string)("x", "y")];
+  });
 
 describe("デモ", () => {
   let app: Hono;
@@ -37,49 +58,49 @@ describe("デモ", () => {
   });
 
   it("画面は英語で出る", async () => {
+    const state = await (await app.request("/api/state")).json();
+    assert.equal(state.locale, "en");
+    assert.doesNotMatch(state.testRunNote, japanese);
     // 文言の英訳漏れ（日本語の文字）を拾う
-    const japanese = /[\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Han}]/u;
-    for (const path of ["/", "/new", "/workflows/github-incidents", "/runs/none"]) {
-      const body = await (await app.request(path)).text();
-      assert.match(body, /<html lang="en">/, path);
-      assert.doesNotMatch(body, japanese, path);
+    for (const text of texts(MESSAGES.en)) {
+      assert.doesNotMatch(text, japanese, text);
     }
   });
 
   it("テスト実行では外に出ず、作り物の HTTP と LLM で最後まで動く", async () => {
     const response = await app.request(
-      "/workflows/github-incidents/test",
-      form({ source: sources["github-incidents"] ?? "", payload: "" }),
+      "/api/test",
+      json("POST", { id: "github-incidents", source: sources["github-incidents"], payload: null }),
     );
     assert.equal(response.status, 200);
-    const body = await response.text();
+    const run = (await response.json()) as RunResult;
+    const body = JSON.stringify(run);
+    assert.equal(run.status, "succeeded");
     assert.match(body, /Sample incident/);
     assert.match(body, /Simulated reply/);
-    // スキップの理由も英語で出る
-    assert.match(body, /The if condition is false/);
-    assert.doesNotMatch(body, /[\p{Script=Hiragana}\p{Script=Katakana}]/u);
-    assert.match(body, /Test result/);
-    assert.match(body, /&quot;dryRun&quot;: true/);
+    assert.match(body, /"dryRun":true/);
+    // スキップの理由は画面が英語の文言に直せる形で返る
+    assert.ok(run.steps.some((step) => step.skip?.kind === "condition-false"));
   });
 
-  it("workflow ステップで同梱の別のワークフローを呼び、呼んだ先の結果も画面に出る", async () => {
+  it("workflow ステップで同梱の別のワークフローを呼び、呼んだ先の結果も返る", async () => {
     const response = await app.request(
-      "/workflows/recent-incidents/test",
-      form({ source: sources["recent-incidents"] ?? "", payload: "" }),
+      "/api/test",
+      json("POST", { id: "recent-incidents", source: sources["recent-incidents"], payload: null }),
     );
-    const body = await response.text();
-    assert.match(body, /Results of the called workflow \(3 steps\)/);
+    const run = (await response.json()) as RunResult;
+    const call = run.steps.find((step) => step.calls !== undefined);
+    assert.equal(call?.calls?.length, 3);
     // 新しい順に並べ替えた名前が後続の投稿に渡る
-    assert.match(body, /slow Pages builds.*delayed Actions runs/s);
-    assert.doesNotMatch(body, /[\p{Script=Hiragana}\p{Script=Katakana}]/u);
+    assert.match(JSON.stringify(run), /slow Pages builds.*delayed Actions runs/s);
   });
 
   it("編集はメモリにだけ残る（Origin の確認なしで保存できる）", async () => {
     const source = (sources.hello ?? "").replace("Hi ", "Hey ");
-    const saved = await app.request("/workflows/hello", form({ source, payload: "" }));
-    assert.equal(saved.status, 303);
-    const page = await (await app.request("/workflows/hello")).text();
-    assert.match(page, /Hey &lt;@/);
+    const saved = await app.request("/api/workflows/hello", json("PUT", { source }));
+    assert.equal(saved.status, 200);
+    const entry = await (await app.request("/api/workflows/hello")).json();
+    assert.match(entry.source, /Hey /);
     assert.doesNotMatch(await readFile(join(WORKFLOWS, "hello.yaml"), "utf8"), /Hey /);
   });
 });

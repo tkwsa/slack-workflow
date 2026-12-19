@@ -1,0 +1,25 @@
+.workflow-list ul,
+.run-list,
+.step-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.workflow-list a {
+  display: flex;
+  flex-direction: column;
+  padding: 6px 12px;
+  text-decoration: none;
+  border-left: 2px solid transparent;
+}
+
+.workflow-list a[aria-current="page"] {
+  border-left-color: var(--wanoiro-accent);
+  background: var(--wanoiro-surface);
+}
+
+.new-workflow {
+  margin: 8px 12px;
+  text-align: center;
+}

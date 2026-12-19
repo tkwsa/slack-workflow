@@ -1,4 +1,3 @@
-import { html } from "hono/html";
 import type { Messages } from "./messages.ts";
 
 /** 新規作成画面に最初から入れておく定義 */
@@ -67,9 +66,7 @@ export const ja: Messages = {
     }
   },
   triggerInput: "トリガー入力",
-  stepHeaders: ["ステップ", "状態", "時間", "入出力"],
   noRuns: "まだ実行していない",
-  runHeaders: ["時刻", "ワークフロー", "種別", "状態"],
   nextRun(time) {
     return `次回 ${time}`;
   },
@@ -77,13 +74,8 @@ export const ja: Messages = {
   newWorkflow: "新しいワークフロー",
   readOnlyNote:
     "読み取り専用の画面。定義の変更はリポジトリ（PR）で行う。テスト実行で変えられるのはトリガー入力だけ。",
-  readOnly: "読み取り専用の画面では、定義を作成・保存できない",
   testRunNoteReadOnly:
     "テスト実行は保存されている定義で動かす。slack.post は投稿せず、投稿内容だけを表示する。wait は待たない。http は GET だけ送り、ほかは送らない（sendInTest: true のステップは送る）。送らなかった http の出力は中身が空なので、それを読む後ろのステップは本番と違う結果になりうる。llm は実際にリクエストする。",
-  workflowHeaders: ["id", "名前", "トリガー", "ステップ"],
-  definitionError(errors) {
-    return `定義エラー: ${errors.join(" / ")}`;
-  },
   recentRuns: "直近の実行",
   definition: "定義（YAML）",
   testInput: "テスト用のトリガー入力（JSON）",
@@ -92,18 +84,19 @@ export const ja: Messages = {
   create: "作成",
   save: "保存",
   testRun: "テスト実行",
-  testResult: "テスト結果",
-  runTitle(workflowName) {
-    return `実行 ${workflowName}`;
-  },
-  runHeading(workflowLink) {
-    return html`${workflowLink} の実行`;
-  },
   notFound: "見つからない",
-  notFoundBody(backLink) {
-    return html`見つからない。${backLink("一覧へ戻る")}`;
-  },
   saved: "保存した",
   payloadNotObject: "トリガー入力は JSON のオブジェクトにする",
+  invalidDefinition: "定義エラー",
+  graph: "グラフ",
+  testResult: "テスト結果",
+  running: "実行中…",
+  unsaved: "未保存の変更あり",
+  valid: "正しい定義",
+  staleGraph: "定義にエラーがあるので、最後に正しかったときのグラフを出している",
+  pickWorkflow: "左の一覧からワークフローを選ぶか、新しく作る",
+  requestFailed(status) {
+    return `サーバーへの依頼に失敗した（${status}）`;
+  },
   newWorkflowSource: NEW_WORKFLOW_SOURCE,
 };

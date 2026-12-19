@@ -2,7 +2,8 @@ import type { ScheduledJob } from "../scheduler.ts";
 import type { RunHistory } from "../workflow/history.ts";
 import type { Runner } from "../workflow/runner.ts";
 import type { WorkflowStore } from "../workflow/store.ts";
-import type { Locale } from "./messages.ts";
+/** 画面の言語 */
+export type Locale = "ja" | "en";
 
 export type UiRoutesDeps = {
   store: WorkflowStore;

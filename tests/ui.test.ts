@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { beforeEach, describe, it } from "node:test";
 import type { Hono } from "hono";
 import { createUiApp } from "../src/ui/app.ts";
+import type { RunResult } from "../src/workflow/engine.ts";
 import { RunHistory } from "../src/workflow/history.ts";
 import { createRunner } from "../src/workflow/runner.ts";
 import { WorkflowStore } from "../src/workflow/store.ts";
@@ -24,251 +25,182 @@ steps:
     text: "hi <@{{ trigger.user }}>"
 `;
 
-const post = (app: Hono, path: string, fields: Record<string, string>, origin = ORIGIN) =>
+const send = (app: Hono, method: string, path: string, body: object, origin = ORIGIN) =>
   app.request(path, {
-    method: "POST",
-    headers: { "content-type": "application/x-www-form-urlencoded", origin },
-    body: new URLSearchParams(fields).toString(),
+    method,
+    headers: { "content-type": "application/json", origin },
+    body: JSON.stringify(body),
   });
 
-describe("UI", () => {
-  let dir: string;
-  let app: Hono;
-  let history: RunHistory;
-  let deps: ReturnType<typeof fakeDeps>;
+const setup = async (readOnly = false) => {
+  const dir = await mkdtemp(join(tmpdir(), "tasuki-ui-"));
+  await writeFile(join(dir, "hello.yaml"), hello);
+  const history = new RunHistory();
+  const deps = fakeDeps();
+  const app = createUiApp({
+    store: new WorkflowStore(directoryFiles(dir)),
+    history,
+    run: createRunner(deps, history),
+    jobs: () => [{ workflowId: "hello", nextRun: new Date("2026-12-20T00:00:00Z") }],
+    slackConnected: () => false,
+    allowedHosts: ["localhost:80"],
+    readOnly,
+  });
+  return { dir, history, deps, app };
+};
 
+describe("Studio の API", () => {
+  let ctx: Awaited<ReturnType<typeof setup>>;
   beforeEach(async () => {
-    dir = await mkdtemp(join(tmpdir(), "tasuki-ui-"));
-    await writeFile(join(dir, "hello.yaml"), hello);
-    history = new RunHistory();
-    deps = fakeDeps();
-    app = createUiApp({
-      store: new WorkflowStore(directoryFiles(dir)),
-      history,
-      run: createRunner(deps, history),
-      jobs: () => [],
-      slackConnected: () => false,
-      allowedHosts: ["localhost:80"],
+    ctx = await setup();
+  });
+
+  it("画面の入口を返し、以前の URL は Studio の同じ場所へ送る", async () => {
+    const shell = await (await ctx.app.request("/")).text();
+    assert.match(shell, /<html lang="ja">/);
+    assert.match(shell, /<script type="module" src="\/studio\/studio.js">/);
+    const old = await ctx.app.request("/workflows/hello");
+    assert.equal(old.status, 301);
+    assert.equal(old.headers.get("location"), "/#/workflows/hello");
+    assert.equal((await ctx.app.request("/new")).headers.get("location"), "/#/new");
+  });
+
+  it("状態と一覧を返す（一覧には定義の本文を含めない）", async () => {
+    const state = await (await ctx.app.request("/api/state")).json();
+    assert.deepEqual(state, {
+      slackConnected: false,
+      readOnly: false,
+      locale: "ja",
+      testRunNote: null,
+      jobs: [{ workflowId: "hello", nextRun: "2026-12-20T00:00:00.000Z" }],
     });
+    const list = await (await ctx.app.request("/api/workflows")).json();
+    assert.equal(list.length, 1);
+    assert.equal(list[0].workflow.name, "Hello");
+    assert.equal(list[0].source, undefined);
   });
 
-  it("一覧にワークフローを出す", async () => {
-    const response = await app.request("/");
-    assert.equal(response.status, 200);
-    const body = await response.text();
-    assert.match(body, /href="\/workflows\/hello"/);
-    assert.match(body, /メッセージ \/hello\//);
+  it("詳細は定義の本文を返し、無ければ 404", async () => {
+    const entry = await (await ctx.app.request("/api/workflows/hello")).json();
+    assert.equal(entry.source, hello);
+    assert.equal((await ctx.app.request("/api/workflows/nothing")).status, 404);
   });
 
-  it("詳細に定義とステップの流れを出す", async () => {
-    const body = await (await app.request("/workflows/hello")).text();
-    assert.match(body, /<textarea name="source"/);
-    assert.match(body, /class="node step"/);
-  });
-
-  it("条件と loop の中のステップを流れに出す", async () => {
-    await writeFile(
-      join(dir, "flow.yaml"),
-      `id: flow
-name: Flow
-trigger:
-  type: command
-  command: /flow
-steps:
-  - id: each
-    type: loop
-    items: "{{ trigger.items }}"
-    if:
-      value: "{{ trigger.text }}"
-      gte: 2
-    steps:
-      - id: only-open
-        type: filter
-        condition:
-          value: "{{ item.state }}"
-          exists: false
-`,
-    );
-    const body = await (await app.request("/workflows/flow")).text();
-    assert.match(body, /\{\{ trigger.text \}\} gte 2/);
-    assert.match(body, /\{\{ item.state \}\} exists false/);
-    assert.match(body, /only-open/);
-  });
-
-  it("無いワークフローは 404", async () => {
-    assert.equal((await app.request("/workflows/nothing")).status, 404);
-  });
-
-  it("保存するとファイルを書き換えて詳細へ戻る", async () => {
+  it("保存するとファイルを書き換える", async () => {
     const updated = hello.replace("name: Hello", "name: Hello 2");
-    const response = await post(app, "/workflows/hello", { source: updated, payload: "" });
-    assert.equal(response.status, 303);
-    assert.equal(response.headers.get("location"), "/workflows/hello?saved=1");
-    assert.equal(await readFile(join(dir, "hello.yaml"), "utf8"), updated);
-  });
-
-  it("不正な定義は保存せずにエラーを出す", async () => {
-    const response = await post(app, "/workflows/hello", { source: "id: hello\n", payload: "" });
-    assert.equal(response.status, 422);
-    assert.match(await response.text(), /class="errors"/);
-    assert.equal(await readFile(join(dir, "hello.yaml"), "utf8"), hello);
-  });
-
-  it("テスト実行は保存前の定義で動き、Slack には投稿しない", async () => {
-    const draft = hello.replace("hi <@", "draft <@");
-    const response = await post(app, "/workflows/hello/test", {
-      source: draft,
-      payload: JSON.stringify({ user: "U9", channel: "C9", text: "hello" }),
-    });
+    const response = await send(ctx.app, "PUT", "/api/workflows/hello", { source: updated });
     assert.equal(response.status, 200);
-    const body = await response.text();
-    assert.match(body, /テスト結果/);
-    assert.match(body, /draft &lt;@U9&gt;/);
-    assert.deepEqual(deps.posted, []);
-    assert.equal(await readFile(join(dir, "hello.yaml"), "utf8"), hello);
-    assert.equal(history.list("hello")[0]?.mode, "test");
+    assert.deepEqual(await response.json(), { id: "hello" });
+    assert.equal(await readFile(join(ctx.dir, "hello.yaml"), "utf8"), updated);
   });
 
-  it("トリガー入力が空ならサンプル入力で動かす", async () => {
-    await post(app, "/workflows/hello/test", { source: hello, payload: "" });
-    assert.equal(history.list()[0]?.trigger.channel, "C0123456789");
-  });
-
-  it("トリガー入力が JSON オブジェクトでなければエラー", async () => {
-    const response = await post(app, "/workflows/hello/test", { source: hello, payload: "[1]" });
+  it("不正な定義は保存せずにエラーを返す", async () => {
+    const response = await send(ctx.app, "PUT", "/api/workflows/hello", { source: "id: hello\n" });
     assert.equal(response.status, 422);
+    assert.ok((await response.json()).errors.length > 0);
+    assert.equal(await readFile(join(ctx.dir, "hello.yaml"), "utf8"), hello);
   });
 
   it("新規作成するとファイルができる", async () => {
     const created = hello.replaceAll("hello", "greet");
-    const response = await post(app, "/new", { source: created, payload: "" });
-    assert.equal(response.status, 303);
-    assert.equal(await readFile(join(dir, "greet.yaml"), "utf8"), created);
+    const response = await send(ctx.app, "POST", "/api/workflows", { source: created });
+    assert.equal(response.status, 201);
+    assert.deepEqual(await response.json(), { id: "greet" });
+    assert.equal(await readFile(join(ctx.dir, "greet.yaml"), "utf8"), created);
   });
 
-  it("他サイトからのフォーム送信は拒否する", async () => {
-    const response = await post(
-      app,
-      "/workflows/hello",
-      { source: hello, payload: "" },
-      "https://evil.example",
-    );
-    assert.equal(response.status, 403);
+  it("テスト実行は保存前の定義で動き、Slack には投稿しない", async () => {
+    const response = await send(ctx.app, "POST", "/api/test", {
+      id: "hello",
+      source: hello.replace("hi <@", "draft <@"),
+      payload: { user: "U9", channel: "C9", text: "hello" },
+    });
+    assert.equal(response.status, 200);
+    const run = (await response.json()) as RunResult;
+    assert.equal(run.mode, "test");
+    assert.equal(run.steps[0]?.input?.text, "draft <@U9>");
+    assert.equal((run.steps[0]?.output as { dryRun?: boolean } | undefined)?.dryRun, true);
+    assert.deepEqual(ctx.deps.posted, []);
+    assert.equal(await readFile(join(ctx.dir, "hello.yaml"), "utf8"), hello);
+    const runs = await (await ctx.app.request("/api/runs?workflow=hello")).json();
+    assert.equal(runs[0].id, run.id);
+    assert.equal((await (await ctx.app.request(`/api/runs/${run.id}`)).json()).id, run.id);
+    assert.equal((await ctx.app.request("/api/runs/none")).status, 404);
+  });
+
+  it("トリガー入力が null ならサンプル入力で、オブジェクトでなければエラー", async () => {
+    await send(ctx.app, "POST", "/api/test", { id: "hello", source: hello, payload: null });
+    assert.equal(ctx.history.list()[0]?.trigger.channel, "C0123456789");
+    const bad = await send(ctx.app, "POST", "/api/test", { source: hello, payload: [1] });
+    assert.equal(bad.status, 422);
+  });
+
+  it("JSON でない本文（他サイトのフォームなど）では書き換えない", async () => {
+    const form = await ctx.app.request("/api/workflows/hello", {
+      method: "PUT",
+      headers: { "content-type": "text/plain", origin: ORIGIN },
+      body: JSON.stringify({ source: hello.replace("Hello", "Hacked") }),
+    });
+    assert.equal(form.status, 422);
+    const cross = await ctx.app.request("/api/workflows/hello", {
+      method: "PUT",
+      headers: {
+        "content-type": "application/x-www-form-urlencoded",
+        origin: "https://evil.example",
+      },
+      body: "source=x",
+    });
+    assert.equal(cross.status, 403);
+    assert.equal(await readFile(join(ctx.dir, "hello.yaml"), "utf8"), hello);
   });
 
   it("許可していない Host は拒否する（DNS リバインディング対策）", async () => {
-    const response = await app.request("http://evil.example/");
-    assert.equal(response.status, 403);
-    const write = await app.request("http://evil.example/workflows/hello", {
-      method: "POST",
-      headers: {
-        "content-type": "application/x-www-form-urlencoded",
-        origin: "http://evil.example",
-      },
-      body: new URLSearchParams({ source: hello, payload: "" }).toString(),
+    assert.equal((await ctx.app.request("http://evil.example/")).status, 403);
+    const write = await ctx.app.request("http://evil.example/api/workflows/hello", {
+      method: "PUT",
+      headers: { "content-type": "application/json", origin: "http://evil.example" },
+      body: JSON.stringify({ source: hello.replace("Hello", "Hacked") }),
     });
     assert.equal(write.status, 403);
-    assert.equal(await readFile(join(dir, "hello.yaml"), "utf8"), hello);
-  });
-
-  it("実行結果のページを出す", async () => {
-    await post(app, "/workflows/hello/test", { source: hello, payload: "" });
-    const run = history.list()[0];
-    assert.ok(run);
-    const response = await app.request(`/runs/${run.id}`);
-    assert.equal(response.status, 200);
-    const body = await response.text();
-    assert.match(body, /&quot;dryRun&quot;: true|"dryRun": true/);
-    // 既定は日本語の画面
-    assert.match(body, /<html lang="ja">/);
-    assert.match(body, /<a href="\/workflows\/hello">Hello<\/a> の実行/);
-  });
-
-  it("見つからないときは日本語の 404 を出す", async () => {
-    const response = await app.request("/runs/none");
-    assert.equal(response.status, 404);
-    assert.match(await response.text(), /見つからない。<a href="\/">一覧へ戻る<\/a>/);
-  });
-
-  it("ワークフロー名は見出しでもエスケープする", async () => {
-    const source = hello.replace("name: Hello", 'name: "<script>x</script>"');
-    await post(app, "/workflows/hello/test", { source, payload: "" });
-    const run = history.list()[0];
-    assert.ok(run);
-    const body = await (await app.request(`/runs/${run.id}`)).text();
-    assert.doesNotMatch(body, /<script>x/);
-    assert.match(body, /&lt;script&gt;x/);
+    assert.equal(await readFile(join(ctx.dir, "hello.yaml"), "utf8"), hello);
   });
 });
 
-describe("読み取り専用の UI", () => {
-  let dir: string;
-  let app: Hono;
-  let deps: ReturnType<typeof fakeDeps>;
-
+describe("読み取り専用の API", () => {
+  let ctx: Awaited<ReturnType<typeof setup>>;
   beforeEach(async () => {
-    dir = await mkdtemp(join(tmpdir(), "tasuki-ui-ro-"));
-    await writeFile(join(dir, "hello.yaml"), hello);
-    const history = new RunHistory();
-    deps = fakeDeps();
-    app = createUiApp({
-      store: new WorkflowStore(directoryFiles(dir)),
-      history,
-      run: createRunner(deps, history),
-      jobs: () => [],
-      slackConnected: () => false,
-      allowedHosts: ["localhost:80"],
-      readOnly: true,
-    });
+    ctx = await setup(true);
   });
 
-  it("作成・保存の操作を出さず、経路も断る", async () => {
-    const index = await (await app.request("/")).text();
-    assert.doesNotMatch(index, /href="\/new"/);
-    const page = await (await app.request("/workflows/hello")).text();
-    assert.match(page, /<textarea name="source" rows="24" spellcheck="false" readonly>/);
-    assert.doesNotMatch(page, /保存<\/button>/);
-
-    assert.equal((await app.request("/new")).status, 403);
-    assert.equal((await post(app, "/new", { source: hello, payload: "" })).status, 403);
-    const saved = await post(app, "/workflows/hello", {
+  it("状態で読み取り専用を伝え、作成・保存を断る", async () => {
+    assert.equal((await (await ctx.app.request("/api/state")).json()).readOnly, true);
+    const created = await send(ctx.app, "POST", "/api/workflows", { source: hello });
+    assert.equal(created.status, 403);
+    const saved = await send(ctx.app, "PUT", "/api/workflows/hello", {
       source: hello.replace("hi ", "hey "),
-      payload: "",
     });
     assert.equal(saved.status, 403);
-    assert.equal(await readFile(join(dir, "hello.yaml"), "utf8"), hello);
+    assert.equal(await readFile(join(ctx.dir, "hello.yaml"), "utf8"), hello);
   });
 
-  it("新しい定義のテスト実行は断り、無い定義のテスト実行は 404 にする", async () => {
-    assert.equal((await post(app, "/new/test", { source: hello, payload: "" })).status, 403);
-    assert.equal(
-      (await post(app, "/workflows/nope/test", { source: hello, payload: "" })).status,
-      404,
-    );
-    assert.equal(deps.posted.length, 0);
-  });
-
-  it("保存されている定義が壊れていれば、テスト実行せずにエラーを出す", async () => {
-    await writeFile(join(dir, "other.yaml"), hello);
-    const response = await post(app, "/workflows/other/test", { source: hello, payload: "" });
-    assert.equal(response.status, 422);
-    assert.doesNotMatch(await response.text(), /テスト結果/);
-  });
-
-  it("テスト実行の説明は、保存されている定義で動かすことを言う", async () => {
-    const page = await (await app.request("/workflows/hello")).text();
-    assert.match(page, /保存されている定義で動かす/);
-    assert.doesNotMatch(page, /保存前の定義/);
+  it("新しい定義のテスト実行は断り、無い定義は 404、壊れた定義は 422", async () => {
+    assert.equal((await send(ctx.app, "POST", "/api/test", { source: hello })).status, 403);
+    const missing = await send(ctx.app, "POST", "/api/test", { id: "nope", source: hello });
+    assert.equal(missing.status, 404);
+    await writeFile(join(ctx.dir, "other.yaml"), hello);
+    const broken = await send(ctx.app, "POST", "/api/test", { id: "other", source: hello });
+    assert.equal(broken.status, 422);
+    assert.equal(ctx.deps.posted.length, 0);
   });
 
   it("テスト実行は送られた定義ではなく、保存されている定義で動かす", async () => {
-    const response = await post(app, "/workflows/hello/test", {
+    const response = await send(ctx.app, "POST", "/api/test", {
+      id: "hello",
       source: hello.replace("hi ", "changed "),
-      payload: JSON.stringify({ user: "U9", channel: "C1", text: "hello", ts: "1.0" }),
+      payload: { user: "U9", channel: "C1", text: "hello", ts: "1.0" },
     });
     assert.equal(response.status, 200);
-    const body = await response.text();
-    assert.match(body, /hi &lt;@U9&gt;/);
-    assert.doesNotMatch(body, /changed &lt;@U9&gt;/);
+    const run = (await response.json()) as RunResult;
+    assert.equal(run.steps[0]?.input?.text, "hi <@U9>");
   });
 });
