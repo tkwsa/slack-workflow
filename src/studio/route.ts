@@ -12,10 +12,15 @@ export function parseRoute(hash: string): Route {
   if (kind === "new") {
     return { kind: "new" };
   }
-  if (id !== undefined && id !== "" && (kind === "workflows" || kind === "runs")) {
-    return { kind: kind === "workflows" ? "workflow" : "run", id: decodeURIComponent(id) };
+  if (id === undefined || id === "" || (kind !== "workflows" && kind !== "runs")) {
+    return { kind: "home" };
   }
-  return { kind: "home" };
+  try {
+    return { kind: kind === "workflows" ? "workflow" : "run", id: decodeURIComponent(id) };
+  } catch {
+    // 壊れたパーセント表記（#/workflows/%）は一覧へ
+    return { kind: "home" };
+  }
 }
 
 export function routeHref(route: Route): string {

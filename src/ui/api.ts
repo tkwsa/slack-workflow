@@ -1,9 +1,9 @@
 import { Hono } from "hono";
 import type { ParseResult } from "../workflow/schema.ts";
 import type { WorkflowEntry } from "../workflow/store.ts";
-import { readJsonBody, type SourceBody } from "./api-body.ts";
+import { readJsonBody, type SourceBody, sourceOf } from "./api-body.ts";
 import { createTestRun } from "./api-test-run.ts";
-import type { UiRoutesDeps } from "./routes-deps.ts";
+import type { Locale, UiRoutesDeps } from "./routes-deps.ts";
 
 /** 一覧に出す 1 件。定義の本文は詳細でだけ返す */
 export type WorkflowSummary = { id: string } & ParseResult;
@@ -12,7 +12,7 @@ export type WorkflowSummary = { id: string } & ParseResult;
 export type StudioState = {
   slackConnected: boolean;
   readOnly: boolean;
-  locale: "ja" | "en";
+  locale: Locale;
   /** テスト実行で何が実際に起きるかの説明。null なら画面の既定の文言 */
   testRunNote: string | null;
   jobs: { workflowId: string; nextRun: string | null }[];
@@ -62,16 +62,22 @@ export function createStudioApi(deps: UiRoutesDeps): Hono {
   });
 
   api.post("/workflows", async function (c) {
-    const body = await readJsonBody<SourceBody>(c);
-    const result = await store.create(body?.source ?? "");
+    const source = sourceOf(await readJsonBody<SourceBody>(c));
+    if (source === null) {
+      return c.json({ errors: ["source"] }, 422);
+    }
+    const result = await store.create(source);
     return result.ok
       ? c.json({ id: result.workflow.id }, 201)
       : c.json({ errors: result.errors }, 422);
   });
 
   api.put("/workflows/:id", async function (c) {
-    const body = await readJsonBody<SourceBody>(c);
-    const result = await store.update(c.req.param("id"), body?.source ?? "");
+    const source = sourceOf(await readJsonBody<SourceBody>(c));
+    if (source === null) {
+      return c.json({ errors: ["source"] }, 422);
+    }
+    const result = await store.update(c.req.param("id"), source);
     return result.ok ? c.json({ id: result.workflow.id }) : c.json({ errors: result.errors }, 422);
   });
 

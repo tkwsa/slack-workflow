@@ -203,4 +203,4 @@ pnpm test
 pnpm dev:studio  # rebuild the UI into studio-dist/ whenever its files change
 ```
 
-The server is Hono (a JSON API under `/api`), and the UI is a React app in `src/studio/` (CodeMirror for the editor, React Flow for the graph), bundled into `studio-dist/` by `pnpm build:studio`. `pnpm dev` and `pnpm start` build it first. The browser demo runs the same UI against the API running inside the page.
+The server is Hono (a JSON API under `/api`), and the UI is a React app in `src/studio/` (CodeMirror for the editor, React Flow for the graph), bundled into `studio-dist/` by `pnpm build:studio`. `pnpm dev` builds it first; `pnpm start` only serves what is already in `studio-dist/` (so production images don't need esbuild), so run `pnpm build:studio` before deploying. The browser demo runs the same UI against the API running inside the page.

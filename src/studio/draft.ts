@@ -10,22 +10,17 @@ export type Draft = {
   lastValid: Workflow | null;
 };
 
-type Action = { type: "edit"; source: string } | { type: "load" | "saved"; source: string };
+type Action = { type: "edit" | "saved"; source: string };
 
-export function initDraft(source: string, previous?: Draft): Draft {
+export function initDraft(original: string): Draft {
+  // エディタは改行を LF にそろえるので、CRLF のファイルを開いただけで未保存に見えないよう先にそろえる
+  const source = original.replaceAll("\r\n", "\n");
   const parsed = parseWorkflow(source);
-  return {
-    source,
-    saved: source,
-    parsed,
-    lastValid: parsed.ok ? parsed.workflow : (previous?.lastValid ?? null),
-  };
+  return { source, saved: source, parsed, lastValid: parsed.ok ? parsed.workflow : null };
 }
 
 export function draftReducer(draft: Draft, action: Action): Draft {
   switch (action.type) {
-    case "load":
-      return initDraft(action.source);
     case "saved":
       return { ...draft, saved: action.source };
     case "edit": {

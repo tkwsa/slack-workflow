@@ -50,7 +50,7 @@ export function createUiApp(deps: UiDeps): Hono {
   });
   // 以前の画面の URL（/workflows/hello など）は、Studio の同じ場所へ送る
   app.get("/:kind{workflows|runs}/:id", function (c) {
-    return c.redirect(`/#/${c.req.param("kind")}/${c.req.param("id")}`, 301);
+    return c.redirect(`/#/${c.req.param("kind")}/${encodeURIComponent(c.req.param("id"))}`, 301);
   });
   app.get("/new", function (c) {
     return c.redirect("/#/new", 301);

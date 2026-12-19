@@ -62,7 +62,13 @@ export function App({ api, banner }: Props) {
       </header>
       <Group orientation="horizontal" className="studio-body">
         <Panel defaultSize="18%" minSize="12%" collapsible className="pane sidebar">
-          <WorkflowList t={t} state={state} workflows={workflows} active={active} route={route} />
+          <WorkflowList
+            t={t}
+            state={state}
+            workflows={workflows}
+            active={route.kind === "home" ? null : active}
+            route={route}
+          />
         </Panel>
         <Separator className="separator" />
         <Panel minSize="40%">

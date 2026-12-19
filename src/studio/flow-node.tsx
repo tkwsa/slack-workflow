@@ -23,14 +23,19 @@ export function StepNode({ data }: NodeProps<FlowNode>) {
         )}
       </div>
       <dl>
-        {node.fields.slice(0, 2).map(function renderField([key, value]) {
-          return (
-            <div key={key}>
-              <dt>{key}</dt>
-              <dd title={value}>{value}</dd>
-            </div>
-          );
-        })}
+        {node.fields
+          .filter(function withoutCondition([key]) {
+            return key !== "if";
+          })
+          .slice(0, 2)
+          .map(function renderField([key, value]) {
+            return (
+              <div key={key}>
+                <dt>{key}</dt>
+                <dd title={value}>{value}</dd>
+              </div>
+            );
+          })}
       </dl>
       <Handle type="source" position={Position.Bottom} isConnectable={false} />
     </div>

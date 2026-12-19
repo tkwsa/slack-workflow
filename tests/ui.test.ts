@@ -63,6 +63,8 @@ describe("Studio の API", () => {
     assert.equal(old.status, 301);
     assert.equal(old.headers.get("location"), "/#/workflows/hello");
     assert.equal((await ctx.app.request("/new")).headers.get("location"), "/#/new");
+    const encoded = await ctx.app.request("/runs/a%25b");
+    assert.equal(encoded.headers.get("location"), "/#/runs/a%25b");
   });
 
   it("状態と一覧を返す（一覧には定義の本文を含めない）", async () => {
@@ -98,6 +100,16 @@ describe("Studio の API", () => {
     const response = await send(ctx.app, "PUT", "/api/workflows/hello", { source: "id: hello\n" });
     assert.equal(response.status, 422);
     assert.ok((await response.json()).errors.length > 0);
+    assert.equal(await readFile(join(ctx.dir, "hello.yaml"), "utf8"), hello);
+  });
+
+  it("source が文字列でなければ保存もテスト実行もしない", async () => {
+    const saved = await send(ctx.app, "PUT", "/api/workflows/hello", { source: 123 });
+    assert.equal(saved.status, 422);
+    const created = await send(ctx.app, "POST", "/api/workflows", {});
+    assert.equal(created.status, 422);
+    const tested = await send(ctx.app, "POST", "/api/test", { source: ["x"] });
+    assert.equal(tested.status, 422);
     assert.equal(await readFile(join(ctx.dir, "hello.yaml"), "utf8"), hello);
   });
 

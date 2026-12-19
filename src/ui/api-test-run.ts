@@ -2,7 +2,7 @@ import type { Context } from "hono";
 import { parseWorkflow } from "../workflow/schema.ts";
 import { isObject } from "../workflow/template.ts";
 import { sampleInput } from "../workflow/trigger-input.ts";
-import { readJsonBody, type TestRunBody } from "./api-body.ts";
+import { readJsonBody, sourceOf, type TestRunBody } from "./api-body.ts";
 import type { UiRoutesDeps } from "./routes-deps.ts";
 
 /** 定義のソースを決める。読み取り専用なら、送られた定義ではなく保存されている定義で動かす */
@@ -11,7 +11,8 @@ async function resolveSource(
   body: TestRunBody,
 ): Promise<{ source: string } | { status: 403 | 404 | 422; errors: string[] }> {
   if (!(deps.readOnly ?? false)) {
-    return { source: body.source ?? "" };
+    const source = sourceOf(body);
+    return source === null ? { status: 422, errors: ["source"] } : { source };
   }
   // 新しい定義（保存されていない定義）は動かさない
   if (typeof body.id !== "string") {

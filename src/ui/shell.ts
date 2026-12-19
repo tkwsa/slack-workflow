@@ -1,7 +1,8 @@
+import type { Locale } from "./routes-deps.ts";
 import { THEME_CSS } from "./theme.ts";
 
 /** 画面を読み込むまでの地。JS が動かない環境のために一言だけ出す */
-export function studioShell(lang: "ja" | "en", assets: string): string {
+export function studioShell(lang: Locale, assets: string): string {
   return `<!doctype html>
 <html lang="${lang}">
   <head>

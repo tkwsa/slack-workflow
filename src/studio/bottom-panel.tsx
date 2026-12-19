@@ -9,6 +9,8 @@ type Props = {
   tab: BottomTab;
   onTab: (tab: BottomTab) => void;
   payload: string;
+  /** トリガー入力が読めないときの文 */
+  payloadError: string | null;
   onPayload: (payload: string) => void;
   note: string;
   run: RunResult | null;
@@ -54,6 +56,7 @@ export function BottomPanel(props: Props) {
                 props.onPayload(event.target.value);
               }}
             />
+            {props.payloadError === null ? null : <p className="failed">{props.payloadError}</p>}
             <p className="muted">{props.note}</p>
           </div>
         ) : null}

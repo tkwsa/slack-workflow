@@ -2,7 +2,7 @@ import { defaultKeymap, history, historyKeymap, indentWithTab } from "@codemirro
 import { yaml } from "@codemirror/lang-yaml";
 import { HighlightStyle, indentOnInput, syntaxHighlighting } from "@codemirror/language";
 import { lintGutter } from "@codemirror/lint";
-import type { Extension } from "@codemirror/state";
+import type { Extension, Line, Text } from "@codemirror/state";
 import {
   drawSelection,
   EditorView,
@@ -63,4 +63,9 @@ export function editorExtensions(onChange: (source: string) => void): Extension[
       }
     }),
   ];
+}
+
+/** n 行目（1 始まり）。文書の外を指していれば最初か最後の行にする */
+export function lineAt(doc: Text, n: number): Line {
+  return doc.line(Math.min(Math.max(n, 1), doc.lines));
 }

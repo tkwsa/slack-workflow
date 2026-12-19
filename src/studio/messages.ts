@@ -1,8 +1,9 @@
+import type { Locale } from "../ui/routes-deps.ts";
 import type { SkipCause } from "../workflow/engine.ts";
 import { en } from "./messages-en.ts";
 import { ja } from "./messages-ja.ts";
 
-export type Locale = "ja" | "en";
+export type { Locale };
 
 /** 画面の文言。エンジンが返すエラー文は含まない（日本語のまま出る） */
 export type Messages = {

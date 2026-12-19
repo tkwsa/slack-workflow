@@ -21,7 +21,13 @@ export function createApiClient(send: Fetch, base = "/api") {
       init.headers = { "content-type": "application/json" };
       init.body = JSON.stringify(body);
     }
-    const response = await send(new Request(new URL(`${base}${path}`, location.origin), init));
+    let response: Response;
+    try {
+      response = await send(new Request(new URL(`${base}${path}`, location.origin), init));
+    } catch {
+      // サーバーが止まっている・再起動中など。status 0 で失敗として返し、画面を止めない
+      return { ok: false, status: 0, errors: [] };
+    }
     const json = (await response.json().catch(function () {
       return null;
     })) as (T & { errors?: string[] }) | null;

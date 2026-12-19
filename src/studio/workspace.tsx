@@ -70,6 +70,7 @@ export function Workspace(props: Props) {
             tab={ws.tab}
             onTab={ws.setTab}
             payload={ws.payload}
+            payloadError={ws.payloadError}
             onPayload={ws.setPayload}
             note={props.testRunNote}
             run={ws.run}

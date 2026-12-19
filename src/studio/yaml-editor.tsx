@@ -1,9 +1,9 @@
 import { setDiagnostics } from "@codemirror/lint";
-import { Compartment, EditorState } from "@codemirror/state";
+import { Compartment, EditorState, Transaction } from "@codemirror/state";
 import { EditorView } from "@codemirror/view";
 import { useEffect, useRef } from "react";
 import type { Diagnostic } from "./diagnostics.ts";
-import { editorExtensions } from "./editor-setup.ts";
+import { editorExtensions, lineAt } from "./editor-setup.ts";
 
 type Props = {
   value: string;
@@ -23,7 +23,9 @@ export function YamlEditor({ value, onChange, readOnly, diagnostics, focus }: Pr
   changed.current = onChange;
 
   useEffect(function mountEditor() {
+    // 最初の文書は作るときに入れる（後から差し込むと undo の 1 回目で空になる）
     const state = EditorState.create({
+      doc: value,
       extensions: [
         editable.current.of([]),
         editorExtensions(function (source) {
@@ -42,7 +44,10 @@ export function YamlEditor({ value, onChange, readOnly, diagnostics, focus }: Pr
     function syncValue() {
       const current = view.current;
       if (current !== null && current.state.doc.toString() !== value) {
-        current.dispatch({ changes: { from: 0, to: current.state.doc.length, insert: value } });
+        current.dispatch({
+          changes: { from: 0, to: current.state.doc.length, insert: value },
+          annotations: Transaction.addToHistory.of(false),
+        });
       }
     },
     [value],
@@ -66,9 +71,8 @@ export function YamlEditor({ value, onChange, readOnly, diagnostics, focus }: Pr
       if (current === null) {
         return;
       }
-      const { doc } = current.state;
       const marks = diagnostics.map(function ({ line, message }) {
-        const { from, to } = doc.line(Math.min(Math.max(line, 1), doc.lines));
+        const { from, to } = lineAt(current.state.doc, line);
         return { from, to, severity: "error" as const, message };
       });
       current.dispatch(setDiagnostics(current.state, marks));
@@ -82,8 +86,7 @@ export function YamlEditor({ value, onChange, readOnly, diagnostics, focus }: Pr
       if (current === null || focus === null) {
         return;
       }
-      const { doc } = current.state;
-      const { from } = doc.line(Math.min(Math.max(focus.line, 1), doc.lines));
+      const { from } = lineAt(current.state.doc, focus.line);
       current.dispatch({
         selection: { anchor: from },
         effects: EditorView.scrollIntoView(from, { y: "center" }),

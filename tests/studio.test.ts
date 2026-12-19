@@ -136,6 +136,12 @@ describe("draftReducer", () => {
     const saved = draftReducer(broken, { type: "saved", source: "id: [" });
     assert.equal(saved.saved, "id: [");
   });
+
+  it("CRLF の定義は LF にそろえ、開いただけでは未保存にしない", () => {
+    const draft = initDraft(source.replaceAll("\n", "\r\n"));
+    assert.equal(draft.source, source);
+    assert.equal(draft.saved, draft.source);
+  });
 });
 
 describe("route", () => {
@@ -146,5 +152,7 @@ describe("route", () => {
     assert.deepEqual(parseRoute(""), { kind: "home" });
     assert.deepEqual(parseRoute("#/workflows/"), { kind: "home" });
     assert.equal(routeHref({ kind: "workflow", id: "a b" }), "#/workflows/a%20b");
+    // 壊れたパーセント表記でも落ちずに一覧へ
+    assert.deepEqual(parseRoute("#/workflows/%"), { kind: "home" });
   });
 });

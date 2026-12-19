@@ -8,7 +8,7 @@
   "scripts": {
     "dev": "pnpm build:studio && node --env-file-if-exists=.env --watch src/main.ts",
     "dev:studio": "node scripts/build-studio.ts --watch",
-    "start": "pnpm build:studio && node --env-file-if-exists=.env src/main.ts",
+    "start": "node --env-file-if-exists=.env src/main.ts",
     "build:studio": "node scripts/build-studio.ts",
     "typecheck": "tsc -p tsconfig.json",
     "lint": "biome lint .",

@@ -203,4 +203,4 @@ pnpm test
 pnpm dev:studio  # 画面のファイルが変わるたびに studio-dist/ へ書き出し直す
 ```
 
-サーバーは Hono（`/api` 以下の JSON の API）、画面は `src/studio/` の React（エディタは CodeMirror、グラフは React Flow）で、`pnpm build:studio` が `studio-dist/` にまとめる。`pnpm dev` と `pnpm start` は先にこれを書き出す。ブラウザのデモは、同じ画面をページの中で動く API につないでいる。
+サーバーは Hono（`/api` 以下の JSON の API）、画面は `src/studio/` の React（エディタは CodeMirror、グラフは React Flow）で、`pnpm build:studio` が `studio-dist/` にまとめる。`pnpm dev` は先にこれを書き出す。`pnpm start` は書き出し済みの `studio-dist/` を配るだけ（本番のイメージに esbuild を入れなくていいように）なので、デプロイの前に `pnpm build:studio` を通す。ブラウザのデモは、同じ画面をページの中で動く API につないでいる。
