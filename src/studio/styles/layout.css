@@ -1,0 +1,61 @@
+.studio {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+}
+
+.studio-bar,
+.workspace-bar {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 16px;
+  border-bottom: 1px solid var(--wanoiro-border);
+  background: var(--panel-background);
+}
+
+.studio-bar .logo {
+  font-weight: 700;
+  text-decoration: none;
+}
+
+.studio-body,
+.workspace {
+  flex: 1;
+  min-height: 0;
+}
+
+.workspace {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+}
+
+.workspace-title {
+  margin: 0;
+  font-size: 14px;
+  font-family: ui-monospace, monospace;
+}
+
+.workspace-actions {
+  display: flex;
+  gap: 8px;
+  margin-left: auto;
+}
+
+.chip {
+  padding: 1px 8px;
+  border-radius: 999px;
+  border: 1px solid var(--wanoiro-border);
+  font-size: 12px;
+}
+
+.chip.ok {
+  border-color: var(--wanoiro-success);
+  color: var(--wanoiro-success);
+}
+
+.chip.error {
+  border-color: var(--wanoiro-error);
+  color: var(--error-text);
+}

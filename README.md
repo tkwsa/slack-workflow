@@ -172,8 +172,12 @@ To combine conditions, list them under `all:` (every one) or `any:` (at least on
 
 ## UI
 
-- List: workflows, the next time of scheduled runs, and recent runs
-- Detail: the flow from the trigger to the steps, and editing and saving the YAML (view only when `UI_READ_ONLY=true`)
+The UI (Studio) is split into panes that can be resized and collapsed.
+
+- Left: workflows and the next time of scheduled runs. With nothing open, the main area shows recent runs
+- Center: the YAML editor. Definition errors are marked on their lines and listed below the editor (view only when `UI_READ_ONLY=true`)
+- Right: the graph of the definition, from the trigger down through the steps. `loop` is drawn as a box holding its steps, and `onError` as a separate column. It follows the YAML as you type; while the YAML has errors it keeps the last valid graph. Click a node to jump to its line in the YAML. After a test run, each node shows its status
+- Bottom: the trigger input for test runs, the test result, and recent runs of the workflow
 - Test run: runs the unsaved definition (the saved one when `UI_READ_ONLY=true`) with any trigger input (JSON). `slack.post` shows the message instead of posting it. `wait` doesn't wait. `http` actually sends only GET requests; POST and the like aren't sent and return `{ status: null, ok: true, body: null, dryRun: true }` (so that writes and notifications aren't triggered by trying things out. To send a step even in test runs, set `sendInTest: true`. Because an unsent request has an empty output, later steps that read it in `if` / `filter` / `loop` or in other URLs may behave differently than in a live run. Some APIs write or notify even on GET, so don't try such URLs in test runs). `llm` makes real requests (and is billed)
 - Run results: each step's status, time, input and output. For `loop`, the results for each item are shown too
 
@@ -185,7 +189,7 @@ The UI has no authentication. By default it listens only on `127.0.0.1`. Don't m
 
 To manage definitions in a repository and change them only through pull requests, make the UI read-only with `UI_READ_ONLY=true`.
 
-- Create and save actions are hidden, and requests to `/new` and saves are refused with 403. The definition field is read-only
+- Create and save actions are hidden, and create and save requests to the API are refused with 403. The editor is read-only
 - Test runs are still available, but they use the saved definition, not the submitted one (so the UI can't be used to run arbitrary definitions). Only the trigger input can be changed
 - Even read-only, there is no authentication, and it isn't meant to be exposed. Test runs actually execute the saved definition's `http` steps (GET and `sendInTest: true`) and `llm` steps, with the trigger input expanded into them. Even when read-only, don't make it reachable from other machines
 - Since nothing is saved from the UI, scheduled run registrations don't change until you restart after pulling the repository changes
@@ -196,4 +200,7 @@ To manage definitions in a repository and change them only through pull requests
 pnpm check       # Biome (format and lint)
 pnpm typecheck
 pnpm test
+pnpm dev:studio  # rebuild the UI into studio-dist/ whenever its files change
 ```
+
+The server is Hono (a JSON API under `/api`), and the UI is a React app in `src/studio/` (CodeMirror for the editor, React Flow for the graph), bundled into `studio-dist/` by `pnpm build:studio`. `pnpm dev` builds it first; `pnpm start` only serves what is already in `studio-dist/` (so production images don't need esbuild), so run `pnpm build:studio` before deploying. The browser demo runs the same UI against the API running inside the page.

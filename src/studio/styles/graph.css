@@ -1,0 +1,77 @@
+.flow-node,
+.flow-group {
+  height: 100%;
+  border: 1px solid var(--wanoiro-border);
+  border-radius: 8px;
+  background: var(--panel-background);
+  color: var(--wanoiro-foreground);
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.flow-node {
+  padding: 6px 10px;
+  overflow: hidden;
+}
+
+.flow-node.trigger {
+  border-style: dashed;
+}
+
+.flow-group {
+  padding: 8px 12px;
+  background: color-mix(in srgb, var(--wanoiro-surface) 30%, transparent);
+}
+
+.flow-group.lane {
+  border-color: var(--wanoiro-error);
+}
+
+.flow-node-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.flow-node-head .status-dot {
+  margin-left: auto;
+}
+
+.flow-node-head code {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--wanoiro-muted);
+}
+
+.flow-node-head strong {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.flow-group .flow-node-head strong {
+  flex-shrink: 0;
+}
+
+.flow-node dl {
+  margin: 4px 0 0;
+}
+
+.flow-node dl div {
+  display: flex;
+  gap: 6px;
+}
+
+.flow-node dt {
+  color: var(--wanoiro-muted);
+}
+
+.flow-node dd {
+  margin: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-family: ui-monospace, monospace;
+}

@@ -1,0 +1,58 @@
+.pane {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.pane-title {
+  display: flex;
+  gap: 8px;
+  align-items: baseline;
+  margin: 0;
+  padding: 6px 12px;
+  color: var(--wanoiro-muted);
+  font-size: 11px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.pane-title .stale {
+  color: var(--wanoiro-warning);
+  text-transform: none;
+  letter-spacing: 0;
+}
+
+.separator {
+  background: var(--wanoiro-border);
+}
+
+/* ライブラリが flex: 0 0 auto を直に付けるので、太さは幅と高さで決める */
+.separator[aria-orientation="vertical"] {
+  width: 3px;
+}
+
+.separator[aria-orientation="horizontal"] {
+  height: 3px;
+}
+
+.separator:hover,
+.separator[data-separator="active"],
+.separator[data-separator="hover"] {
+  background: var(--wanoiro-accent);
+}
+
+.yaml-editor {
+  flex: 1;
+  min-height: 0;
+}
+
+.error-list {
+  max-height: 30%;
+  overflow: auto;
+  margin: 0;
+  padding: 6px 12px 6px 28px;
+  border-top: 1px solid var(--wanoiro-error);
+  color: var(--error-text);
+  font-size: 12px;
+}

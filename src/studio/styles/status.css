@@ -1,0 +1,32 @@
+.status-dot {
+  flex: 0 0 auto;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--wanoiro-muted);
+}
+
+.status-dot[data-status="succeeded"] {
+  background: var(--wanoiro-success);
+}
+
+.status-dot[data-status="failed"] {
+  background: var(--wanoiro-error);
+}
+
+/* 実行の状態。成功は緑、失敗は赤、飛ばしたものは沈める */
+.flow-node.succeeded,
+.flow-group.succeeded {
+  border-color: var(--wanoiro-success);
+  box-shadow: 0 0 10px color-mix(in srgb, var(--wanoiro-success) 45%, transparent);
+}
+
+.flow-node.failed,
+.flow-group.failed {
+  border-color: var(--wanoiro-error);
+  box-shadow: 0 0 10px color-mix(in srgb, var(--wanoiro-error) 45%, transparent);
+}
+
+.flow-node.skipped {
+  opacity: 0.5;
+}

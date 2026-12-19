@@ -1,0 +1,9 @@
+/* Studio の見た目。色は wanoiro のテーマのトークン（--wanoiro-*）だけで塗る */
+@import "./base.css";
+@import "./layout.css";
+@import "./panes.css";
+@import "./lists.css";
+@import "./canvas.css";
+@import "./graph.css";
+@import "./results.css";
+@import "./status.css";

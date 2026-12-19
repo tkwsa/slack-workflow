@@ -1,16 +1,3 @@
-.demo-banner {
-  margin: -1rem -1rem 1rem;
-  padding: 0.5rem 1rem;
-  background: var(--wanoiro-accent);
-  color: var(--wanoiro-on-accent);
-  font:
-    0.85rem / 1.5 system-ui,
-    sans-serif;
-}
-.demo-banner a {
-  color: inherit;
-  margin-left: 0.5rem;
-}
 .demo-loading {
   font:
     1rem system-ui,

@@ -1,13 +1,11 @@
-import type { html } from "hono/html";
+import type { Locale } from "../ui/routes-deps.ts";
 import type { SkipCause } from "../workflow/engine.ts";
 import { en } from "./messages-en.ts";
 import { ja } from "./messages-ja.ts";
 
-export type Html = ReturnType<typeof html>;
+export type { Locale };
 
-export type Locale = "ja" | "en";
-
-/** 画面の文言。エンジンが返すエラー文やスキップの理由は含まない（日本語のまま出る） */
+/** 画面の文言。エンジンが返すエラー文は含まない（日本語のまま出る） */
 export type Messages = {
   lang: Locale;
   dateLocale: string;
@@ -21,42 +19,42 @@ export type Messages = {
   triggerChannel: string;
   replyInThread: string;
   filterCondition: string;
+  now: string;
+  listItem: string;
   iterations: (count: number) => string;
   iterationIndex: (index: number) => string;
   calls: (count: number) => string;
-  now: string;
-  listItem: string;
   runMode: (mode: "live" | "test") => string;
   stoppedBy: (stepId: string) => string;
   onError: string;
   skipCause: (cause: SkipCause) => string;
   triggerInput: string;
-  stepHeaders: [string, string, string, string];
   noRuns: string;
-  runHeaders: [string, string, string, string];
   nextRun: (time: string) => string;
   workflows: string;
   newWorkflow: string;
   readOnlyNote: string;
-  readOnly: string;
+  testRunNote: string;
   testRunNoteReadOnly: string;
-  workflowHeaders: [string, string, string, string];
-  definitionError: (errors: string[]) => string;
+  invalidDefinition: string;
   recentRuns: string;
   definition: string;
+  graph: string;
   testInput: string;
-  testRunNote: string;
+  testResult: string;
   create: string;
   save: string;
   testRun: string;
-  testResult: string;
-  runTitle: (workflowName: string) => string;
-  runHeading: (workflowLink: Html) => Html;
-  notFound: string;
-  notFoundBody: (backLink: (label: string) => Html) => Html;
+  running: string;
   saved: string;
+  unsaved: string;
+  valid: string;
+  staleGraph: string;
+  notFound: string;
+  pickWorkflow: string;
   payloadNotObject: string;
-  /** 新規作成画面に最初から入れておく定義 */
+  requestFailed: (status: number) => string;
+  /** 新規作成で最初から入れておく定義 */
   newWorkflowSource: string;
 };
 
