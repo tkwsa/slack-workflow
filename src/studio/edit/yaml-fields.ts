@@ -1,5 +1,5 @@
-import { isMap } from "yaml";
-import { open, print, seqAt, toKeys } from "./yaml-document.ts";
+import { isMap, isScalar } from "yaml";
+import { open, print, toKeys } from "./yaml-document.ts";
 
 /** ステップの項目を書き換える。value が undefined なら項目を消す */
 export function setStepField(
@@ -28,8 +28,28 @@ export function rawStep(source: string, path: string): Record<string, unknown> |
   return isMap(node) && document !== null ? (node.toJS(document) as Record<string, unknown>) : null;
 }
 
-/** 列のステップの数。列が無ければ 0 */
-export function seqLength(source: string, seq: string): number {
+/**
+ * ステップの種類を変える。id と if は残し、ほかの項目を消して fields を入れる
+ * （同じ Map の上で直すので、id や if に付いたコメントは残る）
+ */
+export function setStepType(
+  source: string,
+  path: string,
+  fields: Record<string, unknown>,
+): string | null {
   const document = open(source);
-  return (document === null ? null : seqAt(document, seq, false))?.items.length ?? 0;
+  const node = document?.getIn(toKeys(path), true);
+  if (document === null || !isMap(node)) {
+    return null;
+  }
+  for (const pair of [...node.items]) {
+    const key = isScalar(pair.key) ? pair.key.value : pair.key;
+    if (key !== "id" && key !== "if") {
+      node.delete(pair.key);
+    }
+  }
+  for (const [key, value] of Object.entries(fields)) {
+    node.set(key, document.createNode(value));
+  }
+  return print(document);
 }

@@ -35,16 +35,6 @@ export function TopPanes({
   onSelect,
 }: Props) {
   const stale = !ws.draft.parsed.ok && ws.graph !== null;
-  const edit = gui.enabled
-    ? {
-        onInsert(at: { seq: string; index: number }) {
-          gui.insert(at.seq, at.index, "template");
-        },
-        onMove(path: string, toIndex: number) {
-          gui.move(path, path.slice(0, path.lastIndexOf(".")), toIndex);
-        },
-      }
-    : undefined;
   return (
     <Group orientation="horizontal">
       <Panel panelRef={panels.editor} defaultSize="38%" minSize="15%" collapsible className="pane">
@@ -77,7 +67,11 @@ export function TopPanes({
             statuses={ws.statuses}
             selected={gui.selected}
             onSelect={onSelect}
-            edit={edit}
+            editable={gui.enabled}
+            onInsert={function insert(at) {
+              gui.insert(at.seq, at.index, "template");
+            }}
+            onMove={gui.move}
             fitKey={fitKey}
           />
         )}

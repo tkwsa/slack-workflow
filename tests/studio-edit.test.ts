@@ -4,7 +4,7 @@ import { dropIndex } from "../src/studio/drag-order.ts";
 import { fromText, toText } from "../src/studio/edit/field-value.ts";
 import { newStep, STEP_TYPES, uniqueId } from "../src/studio/edit/step-catalog.ts";
 import { stepIds, variablesAt } from "../src/studio/edit/variables.ts";
-import { rawStep, seqLength, setStepField } from "../src/studio/edit/yaml-fields.ts";
+import { rawStep, setStepField, setStepType } from "../src/studio/edit/yaml-fields.ts";
 import { duplicateStep, insertStep, moveStep, removeStep } from "../src/studio/edit/yaml-ops.ts";
 import { buildGraph } from "../src/studio/graph-model.ts";
 import { MESSAGES } from "../src/studio/messages.ts";
@@ -57,25 +57,26 @@ describe("YAML の書き換え", function () {
 
   it("足す・消す・複製する", function () {
     const added = insertStep(source, "steps", 1, newStep("wait", stepIds(parsed(source))));
+    assert.equal(added?.path, "steps.1");
     assert.ok(added !== null);
-    assert.deepEqual(ids(added), ["fetch", "wait", "each", "post"]);
-    const removed = removeStep(added, "steps.0");
+    assert.deepEqual(ids(added.source), ["fetch", "wait", "each", "post"]);
+    const removed = removeStep(added.source, "steps.0");
     assert.ok(removed !== null);
     assert.deepEqual(ids(removed), ["wait", "each", "post"]);
     const copied = duplicateStep(source, "steps.2", "post-2");
-    assert.ok(copied !== null);
-    assert.deepEqual(ids(copied), ["fetch", "each", "post", "post-2"]);
+    assert.equal(copied?.path, "steps.3");
+    assert.deepEqual(ids(copied?.source ?? ""), ["fetch", "each", "post", "post-2"]);
   });
 
   it("同じ列の中で並べ替え、列の外へは移さない", function () {
-    const down = moveStep(source, "steps.0", "steps", 2);
-    assert.ok(down !== null);
-    assert.deepEqual(ids(down), ["each", "fetch", "post"]);
-    const up = moveStep(source, "steps.2", "steps", 0);
-    assert.ok(up !== null);
-    assert.deepEqual(ids(up), ["post", "fetch", "each"]);
-    assert.equal(moveStep(source, "steps.0", "steps", -1), null);
-    assert.equal(moveStep(source, "steps.2", "steps", 4), null);
+    const down = moveStep(source, "steps.0", 1);
+    assert.equal(down?.path, "steps.1");
+    assert.deepEqual(ids(down?.source ?? ""), ["each", "fetch", "post"]);
+    const up = moveStep(source, "steps.2", 0);
+    assert.deepEqual(ids(up?.source ?? ""), ["post", "fetch", "each"]);
+    assert.equal(moveStep(source, "steps.0", -1), null);
+    assert.equal(moveStep(source, "steps.2", 3), null);
+    assert.equal(moveStep(source, "steps.1", 1), null);
   });
 
   it("loop の中に足し、onError は無ければ作って空になれば消す", function () {
@@ -84,12 +85,13 @@ describe("YAML の書き換え", function () {
       type: "template",
       text: "x",
     });
-    assert.ok(inside !== null);
-    assert.equal(seqLength(inside, "steps.1.steps"), 2);
+    assert.equal(inside?.path, "steps.1.steps.1");
+    const appended = insertStep(source, "steps", 99, { id: "tail", type: "wait", seconds: 1 });
+    assert.equal(appended?.path, "steps.3");
     const handler = insertStep(source, "onError", 0, { id: "alert", type: "fail", message: "x" });
     assert.ok(handler !== null);
-    assert.equal(parsed(handler).onError?.[0]?.id, "alert");
-    const cleared = removeStep(handler, "onError.0");
+    assert.equal(parsed(handler.source).onError?.[0]?.id, "alert");
+    const cleared = removeStep(handler.source, "onError.0");
     assert.ok(cleared !== null);
     assert.doesNotMatch(cleared, /onError/);
   });
@@ -102,6 +104,29 @@ describe("YAML の書き換え", function () {
       id: "fetch",
       type: "http",
       url: "https://example.com",
+    });
+  });
+
+  it("種類を変えても id と if とそのコメントは残す", function () {
+    const withIf = setStepField(source, "steps.2", "if", {
+      value: "{{ trigger.text }}",
+      exists: true,
+    });
+    const next = setStepType(
+      `${withIf}`.replace("  - id: post", "  - id: post # 投稿"),
+      "steps.2",
+      {
+        type: "wait",
+        seconds: 1,
+      },
+    );
+    assert.ok(next !== null);
+    assert.match(next, /- id: post # 投稿/);
+    assert.deepEqual(rawStep(next, "steps.2"), {
+      id: "post",
+      if: { value: "{{ trigger.text }}", exists: true },
+      type: "wait",
+      seconds: 1,
     });
   });
 
@@ -118,7 +143,8 @@ describe("新しいステップ", function () {
       const step = newStep(type, stepIds(parsed(source)));
       const next = insertStep(source, type === "loop" ? "steps" : "steps.1.steps", 0, step);
       assert.ok(next !== null);
-      assert.ok(parseWorkflow(next).ok, `${type}: ${JSON.stringify(parseWorkflow(next))}`);
+      const result = parseWorkflow(next.source);
+      assert.ok(result.ok, `${type}: ${JSON.stringify(result)}`);
     }
   });
 
@@ -196,7 +222,7 @@ describe("編集できるグラフ", function () {
       return node.id === "steps.2";
     });
     assert.ok(post !== undefined);
-    assert.equal(dropIndex(graph.nodes, "steps.0", post.y + post.height), 3);
+    assert.equal(dropIndex(graph.nodes, "steps.0", post.y + post.height), 2);
     assert.equal(dropIndex(graph.nodes, "steps.2", -100), 0);
     assert.equal(dropIndex(graph.nodes, "steps.0", 0), null);
   });

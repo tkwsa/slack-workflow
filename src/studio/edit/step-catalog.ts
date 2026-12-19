@@ -56,7 +56,7 @@ export const STEP_FIELDS: Record<StepType, FieldSpec[]> = {
 
 export const STEP_TYPES = Object.keys(STEP_FIELDS) as StepType[];
 
-/** 足したばかりのステップの中身。そのままで定義として正しい値にする */
+/** 足したばかりのステップの中身。そのままで定義として正しい値にする（loop の中のステップは newStep が作る） */
 const DEFAULTS: Record<StepType, Record<string, unknown>> = {
   template: { text: "" },
   http: { method: "GET", url: "https://example.com" },
@@ -69,10 +69,7 @@ const DEFAULTS: Record<StepType, Record<string, unknown>> = {
   datetime: { timezone: "UTC" },
   wait: { seconds: 1 },
   llm: { prompt: "{{ trigger.text }}" },
-  loop: {
-    items: "{{ trigger.items }}",
-    steps: [{ id: "each-item", type: "template", text: "{{ item }}" }],
-  },
+  loop: { items: "{{ trigger.items }}" },
 };
 
 /** 種類と id から新しいステップを作る。loop の中のステップの id も taken と重ならないようにする */

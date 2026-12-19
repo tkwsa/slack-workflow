@@ -1,3 +1,4 @@
+import { useMemo } from "react";
 import type { StepType } from "../workflow/schema.ts";
 import { toText } from "./edit/field-value.ts";
 import { type FieldSpec, STEP_FIELDS } from "./edit/step-catalog.ts";
@@ -20,7 +21,13 @@ type Props = {
 /** 選んだステップの設定。項目を変えると YAML を書き換える */
 export function Inspector({ t, source, gui, variables }: Props) {
   const path = gui.selected;
-  const raw = path === null ? null : rawStep(source, path);
+  // 打つたびに描き直すので、YAML を読み直すのは文書か選んだステップが変わったときだけにする
+  const raw = useMemo(
+    function readStep() {
+      return path === null ? null : rawStep(source, path);
+    },
+    [source, path],
+  );
   if (path === null || raw === null || typeof raw.type !== "string" || !(raw.type in STEP_FIELDS)) {
     return <p className="muted inspector-empty">{t.pickStep}</p>;
   }

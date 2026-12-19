@@ -1,31 +1,29 @@
-import { isMap } from "yaml";
-import { open, print, seqAt, splitPath } from "./yaml-document.ts";
-
-export { splitPath };
-
 /**
  * 画面の操作を YAML に書き戻す。元の文書を Document（AST）として読んで直し、触っていない所の
  * コメント・書式・引用符を残す。path はグラフのノードと同じ形（`steps.0`、`steps.2.steps.1`）。
  * 文書が読めないとき・path が指す先が無いときは null を返す（画面は操作を止める）
  */
-/** 列の index の位置にステップを足す（列が無ければ作る） */
+import { isMap } from "yaml";
+import { open, print, seqAt, splitPath } from "./yaml-document.ts";
+
+/** 書き換えた文書と、操作したステップの書き換え後の path（画面はそれを選ぶ） */
+export type Edited = { source: string; path: string };
+
+/** 列の index の位置にステップを足す（列が無ければ作る。index が長さを超えれば末尾） */
 export function insertStep(
   source: string,
   seq: string,
   index: number,
   step: object,
-): string | null {
+): Edited | null {
   const document = open(source);
   const items = document === null ? null : seqAt(document, seq, true);
   if (document === null || items === null) {
     return null;
   }
-  items.items.splice(
-    Math.min(Math.max(index, 0), items.items.length),
-    0,
-    document.createNode(step),
-  );
-  return print(document);
+  const at = Math.min(Math.max(index, 0), items.items.length);
+  items.items.splice(at, 0, document.createNode(step));
+  return { source: print(document), path: `${seq}.${at}` };
 }
 
 /** ステップを消す。onError が空になったら onError ごと消す */
@@ -43,33 +41,25 @@ export function removeStep(source: string, path: string): string | null {
   return print(document);
 }
 
-/** ステップを別の位置（同じ列でも別の列でも）へ移す。toIndex は移す前の列での位置 */
-export function moveStep(
-  source: string,
-  path: string,
-  toSeq: string,
-  toIndex: number,
-): string | null {
+/** 同じ列の中でステップを移す。toIndex は移したあとの位置で、列の外なら何もしない */
+export function moveStep(source: string, path: string, toIndex: number): Edited | null {
   const document = open(source);
   const { seq, index } = splitPath(path);
-  const from = document === null ? null : seqAt(document, seq, false);
-  const to = document === null ? null : seqAt(document, toSeq, true);
-  const node = from?.items[index];
-  // 列の外（先頭より前・末尾より後ろ）へは移さない
-  if (document === null || from === null || to === null || node === undefined) {
+  const items = document === null ? null : seqAt(document, seq, false);
+  const node = items?.items[index];
+  if (document === null || items === null || node === undefined) {
     return null;
   }
-  if (toIndex < 0 || toIndex > to.items.length) {
+  if (toIndex < 0 || toIndex >= items.items.length || toIndex === index) {
     return null;
   }
-  from.items.splice(index, 1);
-  const target = from === to && index < toIndex ? toIndex - 1 : toIndex;
-  to.items.splice(Math.min(Math.max(target, 0), to.items.length), 0, node);
-  return print(document);
+  items.items.splice(index, 1);
+  items.items.splice(toIndex, 0, node);
+  return { source: print(document), path: `${seq}.${toIndex}` };
 }
 
 /** ステップを複製してすぐ後ろに置く。id は newId に変える */
-export function duplicateStep(source: string, path: string, newId: string): string | null {
+export function duplicateStep(source: string, path: string, newId: string): Edited | null {
   const document = open(source);
   const { seq, index } = splitPath(path);
   const items = document === null ? null : seqAt(document, seq, false);
@@ -80,5 +70,5 @@ export function duplicateStep(source: string, path: string, newId: string): stri
   const copy = node.clone();
   copy.set("id", newId);
   items.items.splice(index + 1, 0, copy);
-  return print(document);
+  return { source: print(document), path: `${seq}.${index + 1}` };
 }

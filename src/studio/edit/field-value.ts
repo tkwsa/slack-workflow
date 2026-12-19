@@ -1,3 +1,4 @@
+import { formatJson } from "../format.ts";
 import type { FieldKind } from "./step-catalog.ts";
 
 /** フォームに出す文字列。オブジェクトや配列は整形した JSON にする */
@@ -6,7 +7,7 @@ export function toText(kind: FieldKind, value: unknown): string {
     return "";
   }
   if (kind === "json") {
-    return JSON.stringify(value, null, 2);
+    return formatJson(value);
   }
   return typeof value === "string" ? value : String(value);
 }

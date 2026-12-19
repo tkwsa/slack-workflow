@@ -47,10 +47,10 @@ export function InspectorActions({ t, path, type, gui }: Props) {
       </label>
       <div className="inspector-buttons">
         {button(t.moveUp, function up() {
-          gui.move(path, seq, index - 1);
+          gui.move(path, index - 1);
         })}
         {button(t.moveDown, function down() {
-          gui.move(path, seq, index + 2);
+          gui.move(path, index + 1);
         })}
         {button(t.duplicate, function duplicate() {
           gui.duplicate(path);
